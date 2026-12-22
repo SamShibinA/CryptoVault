@@ -20,7 +20,28 @@ const SORT_FIELD_MAP = {
 };
 
 const EDITABLE_EXTENSIONS = new Set(['txt', 'csv']);
-const ALLOWED_DOWNLOAD_SOURCES = new Set(['PDF_VIEWER', 'FILE_LIST']);
+const ALLOWED_DOWNLOAD_SOURCES = new Set(['PDF_VIEWER', 'DOCX_VIEWER', 'EXCEL_VIEWER', 'FILE_LIST']);
+
+const EXTENSION_MIME_MAP = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  doc: 'application/msword',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel',
+  csv: 'text/csv',
+  txt: 'text/plain',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+};
+
+const resolveFileMimeType = (file) => {
+  const ext = (file?.fileExtension || path.extname(file?.originalName || '').replace('.', '')).toLowerCase();
+  if (ext && EXTENSION_MIME_MAP[ext]) {
+    return EXTENSION_MIME_MAP[ext];
+  }
+  return file?.mimeType || 'application/octet-stream';
+};
 
 const resolveDownloadSource = (rawSource) => {
   const normalized = typeof rawSource === 'string' ? rawSource.trim().toUpperCase() : '';
@@ -35,7 +56,7 @@ const setSecureFileHeaders = (res, file, bufferLength, disposition = 'inline') =
   const safeName = sanitizeFilename(file.originalName);
   const encodedName = encodeURIComponent(file.originalName || safeName);
 
-  res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
+  res.setHeader('Content-Type', resolveFileMimeType(file));
   res.setHeader('Content-Length', String(bufferLength));
   res.setHeader(
     'Content-Disposition',
@@ -439,7 +460,15 @@ export const downloadFile = async (req, res, next) => {
       fileId: result.file._id,
       fileOwnerId: result.file.owner,
       fileName: result.file.originalName,
-      description: `${result.file.originalName} downloaded (${source === 'PDF_VIEWER' ? 'PDF viewer' : 'file list'}).`,
+      description: `${result.file.originalName} downloaded (${
+        source === 'PDF_VIEWER'
+          ? 'PDF viewer'
+          : source === 'DOCX_VIEWER'
+          ? 'document viewer'
+          : source === 'EXCEL_VIEWER'
+          ? 'Excel viewer'
+          : 'file list'
+      }).`,
       metadata: { source, version: result.file.version || 1 },
       req,
     });

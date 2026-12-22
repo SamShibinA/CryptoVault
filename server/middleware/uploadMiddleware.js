@@ -6,7 +6,9 @@ export const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB
 const ALLOWED_EXTENSIONS = new Set([
   '.pdf',
   '.docx',
+  '.doc',
   '.xlsx',
+  '.xls',
   '.jpg',
   '.jpeg',
   '.png',
@@ -17,7 +19,9 @@ const ALLOWED_EXTENSIONS = new Set([
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/msword',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel',
   'image/jpeg',
   'image/png',
   'text/plain',
@@ -29,7 +33,7 @@ const fileFilter = (req, file, cb) => {
 
   if (!ALLOWED_EXTENSIONS.has(ext)) {
     const err = new Error(
-      `Unsupported file type (${ext || 'unknown'}). Allowed: PDF, DOCX, XLSX, JPG, PNG, TXT, CSV.`
+      `Unsupported file type (${ext || 'unknown'}). Allowed: PDF, DOCX, DOC, XLSX, XLS, JPG, PNG, TXT, CSV.`
     );
     err.status = 400;
     return cb(err, false);

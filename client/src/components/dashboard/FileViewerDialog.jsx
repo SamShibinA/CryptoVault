@@ -28,16 +28,24 @@ import {
   updateFileContent,
 } from '../../services/fileService.js';
 import ControlledPdfViewer from './ControlledPdfViewer.jsx';
+import DocxPreviewViewer from './DocxPreviewViewer.jsx';
+import ExcelPreviewViewer from './ExcelPreviewViewer.jsx';
 import { formatBytes } from '../../utils/formatters.js';
 
 const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png']);
 const TEXT_EXTENSIONS = new Set(['txt', 'csv']);
+const EXCEL_EXTENSIONS = new Set(['xlsx', 'xls']);
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const XLS_MIME = 'application/vnd.ms-excel';
 
 function getPreviewKind(file) {
   const ext = (file?.fileExtension || file?.originalName?.split('.').pop() || '').toLowerCase();
   const mime = (file?.mimeType || '').toLowerCase();
 
   if (ext === 'pdf' || mime === 'application/pdf') return 'pdf';
+  if (ext === 'docx' || mime === DOCX_MIME) return 'docx';
+  if (EXCEL_EXTENSIONS.has(ext) || mime === XLSX_MIME || mime === XLS_MIME) return 'excel';
   if (IMAGE_EXTENSIONS.has(ext) || mime.startsWith('image/')) return 'image';
   if (TEXT_EXTENSIONS.has(ext) || mime.startsWith('text/')) return 'text';
   return 'unsupported';
@@ -84,6 +92,8 @@ function FileViewerDialog({ open, file, onClose, onEdited }) {
   const [successMessage, setSuccessMessage] = useState('');
   const [objectUrl, setObjectUrl] = useState('');
   const [pdfBytes, setPdfBytes] = useState(null);
+  const [docxBytes, setDocxBytes] = useState(null);
+  const [excelBytes, setExcelBytes] = useState(null);
   const [textContent, setTextContent] = useState('');
   const [draftContent, setDraftContent] = useState('');
   const [isEditing, setIsEditing] = useState(false);
@@ -97,6 +107,11 @@ function FileViewerDialog({ open, file, onClose, onEdited }) {
   const currentFile = file || activeFile;
   const previewKind = getPreviewKind(currentFile);
   const isPdf = previewKind === 'pdf';
+  const isDocx = previewKind === 'docx';
+  const isExcel = previewKind === 'excel';
+  const isFullViewer = isPdf || isDocx || isExcel;
+  const isLegacyDoc =
+    (currentFile?.fileExtension || currentFile?.originalName?.split('.').pop() || '').toLowerCase() === 'doc';
   const canDownload = currentFile?.permissions ? Boolean(currentFile.permissions.canDownload) : true;
   const canEdit =
     previewKind === 'text' &&
@@ -111,6 +126,8 @@ function FileViewerDialog({ open, file, onClose, onEdited }) {
     setTextContent('');
     setDraftContent('');
     setPdfBytes(null);
+    setDocxBytes(null);
+    setExcelBytes(null);
     setObjectUrl('');
     setActiveFile(null);
   };
@@ -132,6 +149,8 @@ function FileViewerDialog({ open, file, onClose, onEdited }) {
       setDraftContent('');
       setObjectUrl('');
       setPdfBytes(null);
+      setDocxBytes(null);
+      setExcelBytes(null);
 
       try {
         const { blob } = await fetchDecryptedFileBlob(file._id, 'view');
@@ -146,6 +165,14 @@ function FileViewerDialog({ open, file, onClose, onEdited }) {
           const arrayBuffer = await blob.arrayBuffer();
           if (!active) return;
           setPdfBytes(new Uint8Array(arrayBuffer));
+        } else if (previewKind === 'docx') {
+          const arrayBuffer = await blob.arrayBuffer();
+          if (!active) return;
+          setDocxBytes(new Uint8Array(arrayBuffer));
+        } else if (previewKind === 'excel') {
+          const arrayBuffer = await blob.arrayBuffer();
+          if (!active) return;
+          setExcelBytes(new Uint8Array(arrayBuffer));
         } else if (previewKind === 'image') {
           createdUrl = URL.createObjectURL(blob);
           setObjectUrl(createdUrl);
@@ -176,7 +203,14 @@ function FileViewerDialog({ open, file, onClose, onEdited }) {
     setDownloading(true);
     setError('');
     try {
-      const source = previewKind === 'pdf' ? 'PDF_VIEWER' : 'FILE_LIST';
+      const source =
+        previewKind === 'pdf'
+          ? 'PDF_VIEWER'
+          : previewKind === 'docx'
+          ? 'DOCX_VIEWER'
+          : previewKind === 'excel'
+          ? 'EXCEL_VIEWER'
+          : 'FILE_LIST';
       await triggerFileDownload(currentFile, source);
     } catch (err) {
       setError(err.message || 'Unable to download this file.');
@@ -213,13 +247,13 @@ function FileViewerDialog({ open, file, onClose, onEdited }) {
     <Dialog
       open={Boolean(open)}
       onClose={handleClose}
-      maxWidth={isPdf ? false : 'md'}
-      fullWidth={!isPdf}
+      maxWidth={isFullViewer ? false : 'md'}
+      fullWidth={!isFullViewer}
       slotProps={{
         transition: {
           onExited: clearPreviewData,
         },
-        paper: isPdf
+        paper: isFullViewer
           ? {
               sx: {
                 width: { xs: '100vw', sm: '96vw', md: '95vw' },
@@ -236,9 +270,9 @@ function FileViewerDialog({ open, file, onClose, onEdited }) {
           : undefined,
       }}
     >
-      {/* For PDFs, render the dedicated full-height controlled viewer with its own compact top toolbar */}
-      {isPdf ? (
-        <ViewerErrorBoundary key={currentFile?._id || 'pdf-boundary'} onClose={handleClose}>
+      {/* For PDFs and DOCX, render dedicated near full-screen viewers with compact top toolbar */}
+      {isFullViewer ? (
+        <ViewerErrorBoundary key={currentFile?._id || 'full-viewer-boundary'} onClose={handleClose}>
           <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, height: '100%' }}>
             {error && (
               <Alert
@@ -267,7 +301,7 @@ function FileViewerDialog({ open, file, onClose, onEdited }) {
                       <CloseIcon sx={{ fontSize: 18 }} />
                     </IconButton>
                     <Typography variant="subtitle2" sx={{ fontWeight: 600 }} noWrap>
-                      {currentFile?.originalName || 'PDF Preview'}
+                      {currentFile?.originalName || 'Document Preview'}
                     </Typography>
                   </Stack>
                 </Stack>
@@ -291,10 +325,28 @@ function FileViewerDialog({ open, file, onClose, onEdited }) {
                   </Typography>
                 </Box>
               </Box>
-            ) : !error && pdfBytes && open ? (
+            ) : !error && isPdf && pdfBytes && open ? (
               <ControlledPdfViewer
                 fileName={currentFile?.originalName || 'Document.pdf'}
                 pdfBytes={pdfBytes}
+                canDownload={canDownload}
+                downloading={downloading}
+                onDownload={handleDownload}
+                onClose={handleClose}
+              />
+            ) : !error && isDocx && docxBytes && open ? (
+              <DocxPreviewViewer
+                fileName={currentFile?.originalName || 'Document.docx'}
+                docxBytes={docxBytes}
+                canDownload={canDownload}
+                downloading={downloading}
+                onDownload={handleDownload}
+                onClose={handleClose}
+              />
+            ) : !error && isExcel && excelBytes && open ? (
+              <ExcelPreviewViewer
+                fileName={currentFile?.originalName || 'Workbook.xlsx'}
+                excelBytes={excelBytes}
                 canDownload={canDownload}
                 downloading={downloading}
                 onDownload={handleDownload}
@@ -460,10 +512,14 @@ function FileViewerDialog({ open, file, onClose, onEdited }) {
                 </Box>
                 <Box>
                   <Typography variant="subtitle2" sx={{ color: '#101828' }}>
-                    Preview not available for {(currentFile?.fileExtension || 'this').toUpperCase()} files
+                    {isLegacyDoc
+                      ? 'Legacy .DOC preview is not available'
+                      : `Preview not available for ${(currentFile?.fileExtension || 'this').toUpperCase()} files`}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 380, mt: 0.5 }}>
-                    Your file passed integrity verification. Download it to open locally.
+                  <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 400, mt: 0.5 }}>
+                    {isLegacyDoc
+                      ? 'Server-side .DOC conversion is not configured on this environment. Download the file to open it in Microsoft Word.'
+                      : 'Your file passed integrity verification. Download it to open locally.'}
                   </Typography>
                 </Box>
                 {canDownload ? (

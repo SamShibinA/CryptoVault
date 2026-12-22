@@ -2,8 +2,35 @@ import { apiRequest, getStoredToken } from './api.js';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
-export const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.xlsx', '.jpg', '.jpeg', '.png', '.txt', '.csv'];
+export const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.doc', '.xlsx', '.xls', '.jpg', '.jpeg', '.png', '.txt', '.csv'];
 export const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB
+
+const EXTENSION_MIME_FALLBACK = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  doc: 'application/msword',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel',
+  csv: 'text/csv',
+  txt: 'text/plain',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+};
+
+function parseContentDispositionFilename(headerValue) {
+  if (!headerValue) return '';
+  const utf8Match = headerValue.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim());
+    } catch {
+      // Fallback to standard filename param
+    }
+  }
+  const plainMatch = headerValue.match(/filename="?([^";]+)"?/i);
+  return plainMatch?.[1]?.trim() || '';
+}
 
 export function uploadEncryptedFile(file, { onUploadProgress, onEncrypting } = {}) {
   return new Promise((resolve, reject) => {
@@ -100,20 +127,48 @@ export async function fetchDecryptedFileBlob(fileId, mode = 'view', source = nul
   }
 
   const blob = await response.blob();
-  const contentType = response.headers.get('Content-Type') || blob.type || 'application/octet-stream';
-  return { blob, contentType };
+  const contentType = (response.headers.get('Content-Type') || blob.type || 'application/octet-stream').split(';')[0].trim();
+  const serverFilename = parseContentDispositionFilename(response.headers.get('Content-Disposition'));
+
+  if (!blob || blob.size === 0) {
+    throw new Error('The retrieved file is empty or unavailable.');
+  }
+
+  return { blob, contentType, serverFilename };
 }
 
 export async function triggerFileDownload(file, source = 'FILE_LIST') {
-  const { blob } = await fetchDecryptedFileBlob(file._id || file.id, 'download', source);
-  const url = URL.createObjectURL(blob);
+  const { blob, contentType, serverFilename } = await fetchDecryptedFileBlob(
+    file._id || file.id,
+    'download',
+    source
+  );
+
+  const fileName = serverFilename || file.originalName || 'download';
+  const ext = (file.fileExtension || fileName.split('.').pop() || '').toLowerCase();
+
+  // Guard against accidentally saving JSON or HTML error payloads as a document
+  if (
+    (ext === 'docx' || ext === 'doc' || ext === 'xlsx' || ext === 'xls' || ext === 'pdf') &&
+    (contentType === 'application/json' || contentType === 'text/html')
+  ) {
+    throw new Error('Received an invalid response while downloading this document. Please try again.');
+  }
+
+  const resolvedMime = EXTENSION_MIME_FALLBACK[ext] || contentType || 'application/octet-stream';
+  const typedBlob = blob.type === resolvedMime ? blob : new Blob([blob], { type: resolvedMime });
+
+  const url = URL.createObjectURL(typedBlob);
   const anchor = document.createElement('a');
+  anchor.style.display = 'none';
   anchor.href = url;
-  anchor.download = file.originalName || 'download';
+  anchor.download = fileName;
   document.body.appendChild(anchor);
   anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => {
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  }, 5000);
 }
 
 export function updateFileContent(fileId, content) {

@@ -318,7 +318,15 @@ function ActivityLogsPage() {
                           {log.metadata?.source && (
                             <Chip
                               size="small"
-                              label={log.metadata.source === 'PDF_VIEWER' ? 'PDF Viewer' : 'File List'}
+                              label={
+                                log.metadata.source === 'PDF_VIEWER'
+                                  ? 'PDF Viewer'
+                                  : log.metadata.source === 'DOCX_VIEWER'
+                                  ? 'Document Viewer'
+                                  : log.metadata.source === 'EXCEL_VIEWER'
+                                  ? 'Excel Viewer'
+                                  : 'File List'
+                              }
                               variant="outlined"
                               sx={{ height: 19, fontSize: '0.66rem' }}
                             />
