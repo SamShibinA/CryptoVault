@@ -1,0 +1,829 @@
+import path from 'path';
+import mongoose from 'mongoose';
+import FileRecord from '../models/FileRecord.js';
+import AccessPolicy from '../models/AccessPolicy.js';
+import { encryptBuffer, decryptBuffer } from '../services/encryptionService.js';
+import {
+  uploadEncryptedBuffer,
+  downloadEncryptedBuffer,
+  deleteEncryptedAsset,
+} from '../services/cloudinaryService.js';
+import { recordAuditLog } from '../services/auditLogService.js';
+import { checkFileAccess, OWNER_PERMISSIONS } from '../utils/filePermissions.js';
+
+const escapeRegex = (str = '') => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const SORT_FIELD_MAP = {
+  name: 'originalName',
+  date: 'uploadedAt',
+  size: 'sizeBytes',
+};
+
+const EDITABLE_EXTENSIONS = new Set(['txt', 'csv']);
+
+const sanitizeFilename = (name = 'file') => {
+  return name.replace(/["\\\r\n]/g, '_').trim() || 'file';
+};
+
+const setSecureFileHeaders = (res, file, bufferLength, disposition = 'inline') => {
+  const safeName = sanitizeFilename(file.originalName);
+  const encodedName = encodeURIComponent(file.originalName || safeName);
+
+  res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
+  res.setHeader('Content-Length', String(bufferLength));
+  res.setHeader(
+    'Content-Disposition',
+    `${disposition}; filename="${safeName}"; filename*=UTF-8''${encodedName}`
+  );
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+};
+
+/**
+ * Shared internal helper: validates existence, checks live AccessPolicy permission,
+ * fetches encrypted blob from Cloudinary, unwraps DEK using master key,
+ * decrypts with AES-256-GCM, and verifies authentication tag.
+ */
+const retrieveAndDecryptFile = async ({ fileId, user, requiredAction, req }) => {
+  if (!mongoose.Types.ObjectId.isValid(fileId)) {
+    const err = new Error('Invalid file ID.');
+    err.status = 400;
+    throw err;
+  }
+
+  const file = await FileRecord.findById(fileId).select('+nonce +authTag +wrappedKey');
+  if (!file) {
+    const err = new Error('File not found.');
+    err.status = 404;
+    throw err;
+  }
+
+  const access = await checkFileAccess(file, user._id, requiredAction);
+  if (!access.allowed) {
+    await recordAuditLog({
+      userId: user._id,
+      actorEmail: user.email,
+      action: 'Unauthorized access attempt',
+      category: 'security',
+      status: 'failure',
+      fileId: file._id,
+      fileOwnerId: file.owner,
+      fileName: file.originalName,
+      description: `Blocked unauthorized ${requiredAction} attempt on ${file.originalName}.`,
+      metadata: { attemptedAction: requiredAction },
+      req,
+    });
+    const err = new Error(`You do not have ${requiredAction} permission for this file.`);
+    err.status = 403;
+    throw err;
+  }
+
+  if (!file.isEncrypted || !file.nonce || !file.authTag || !file.wrappedKey?.ciphertext) {
+    const err = new Error('File cryptographic metadata is incomplete or corrupted.');
+    err.status = 422;
+    throw err;
+  }
+
+  if (!file.cloudinaryPublicId && !file.cloudinaryUrl) {
+    const err = new Error('Encrypted file reference is missing from cloud storage.');
+    err.status = 404;
+    throw err;
+  }
+
+  const encryptedBuffer = await downloadEncryptedBuffer(
+    file.cloudinaryPublicId,
+    file.cloudinaryUrl
+  );
+
+  let decryptedBuffer;
+  try {
+    decryptedBuffer = decryptBuffer(encryptedBuffer, {
+      algorithm: file.encryptionAlgorithm,
+      nonce: file.nonce,
+      authTag: file.authTag,
+      wrappedKey: file.wrappedKey,
+    });
+  } catch {
+    await recordAuditLog({
+      userId: user._id,
+      actorEmail: user.email,
+      action: 'Unauthorized access attempt',
+      category: 'security',
+      status: 'failure',
+      fileId: file._id,
+      fileOwnerId: file.owner,
+      fileName: file.originalName,
+      description: `AES-256-GCM integrity verification failed for ${file.originalName}.`,
+      metadata: { reason: 'auth_tag_mismatch' },
+      req,
+    });
+    const err = new Error(
+      'Integrity verification failed: the encrypted file may be corrupted or tampered with.'
+    );
+    err.status = 422;
+    throw err;
+  }
+
+  return { file, decryptedBuffer, access };
+};
+
+export const uploadEncryptedFile = async (req, res, next) => {
+  let uploadedPublicId = null;
+
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'No file provided. Please select a file to upload.',
+      });
+    }
+
+    const originalName = req.file.originalname;
+    const fileExtension = path.extname(originalName).replace('.', '').toLowerCase();
+    const mimeType = req.file.mimetype;
+    const originalSize = req.file.size;
+
+    const {
+      encryptedBuffer,
+      algorithm,
+      nonce,
+      authTag,
+      wrappedKey,
+    } = encryptBuffer(req.file.buffer);
+
+    const cloudResult = await uploadEncryptedBuffer(encryptedBuffer, fileExtension);
+    uploadedPublicId = cloudResult.publicId;
+
+    const fileRecord = await FileRecord.create({
+      owner: req.user._id,
+      originalName,
+      fileExtension,
+      mimeType,
+      sizeBytes: originalSize,
+      encryptedSizeBytes: encryptedBuffer.length,
+      isEncrypted: true,
+      encryptionAlgorithm: algorithm,
+      nonce,
+      authTag,
+      wrappedKey,
+      cloudinaryPublicId: cloudResult.publicId,
+      cloudinaryUrl: cloudResult.secureUrl,
+      uploadedAt: new Date(),
+    });
+
+    await recordAuditLog({
+      userId: req.user._id,
+      actorEmail: req.user.email,
+      action: 'File encrypted',
+      category: 'encryption',
+      status: 'success',
+      fileId: fileRecord._id,
+      fileOwnerId: req.user._id,
+      fileName: originalName,
+      description: `${originalName} encrypted using ${algorithm.toUpperCase()} with a unique key and nonce.`,
+      metadata: { algorithm, originalSize, encryptedSize: encryptedBuffer.length },
+      req,
+    });
+
+    await recordAuditLog({
+      userId: req.user._id,
+      actorEmail: req.user.email,
+      action: 'File upload',
+      category: 'file',
+      status: 'success',
+      fileId: fileRecord._id,
+      fileOwnerId: req.user._id,
+      fileName: originalName,
+      description: `Encrypted payload for ${originalName} stored in Cloudinary.`,
+      metadata: { fileExtension, sizeBytes: originalSize, version: 1 },
+      req,
+    });
+
+    return res.status(201).json({
+      status: 'success',
+      message: 'File encrypted with AES-256-GCM and uploaded securely.',
+      file: {
+        ...fileRecord.toSafeObject(),
+        isOwner: true,
+        userPermission: 'owner',
+        permissions: { ...OWNER_PERMISSIONS },
+        sharedCount: 0,
+      },
+    });
+  } catch (error) {
+    if (uploadedPublicId) {
+      deleteEncryptedAsset(uploadedPublicId).catch(() => {});
+    }
+    return next(error);
+  }
+};
+
+/**
+ * GET /api/files
+ * Returns paginated, searchable, filterable, sortable metadata for files owned by the authenticated user.
+ */
+export const listMyFiles = async (req, res, next) => {
+  try {
+    const {
+      search = '',
+      type = 'all',
+      sortBy = 'date',
+      sortOrder = 'desc',
+      page = 1,
+      limit = 10,
+    } = req.query;
+
+    const query = { owner: req.user._id };
+
+    if (typeof search === 'string' && search.trim()) {
+      query.originalName = { $regex: escapeRegex(search.trim()), $options: 'i' };
+    }
+
+    if (typeof type === 'string' && type !== 'all') {
+      const normalized = type.toLowerCase().trim();
+      if (normalized === 'image') {
+        query.fileExtension = { $in: ['jpg', 'jpeg', 'png'] };
+      } else if (normalized === 'document') {
+        query.fileExtension = { $in: ['pdf', 'docx', 'xlsx', 'txt', 'csv'] };
+      } else {
+        query.fileExtension = normalized;
+      }
+    }
+
+    const sortField = SORT_FIELD_MAP[sortBy] || 'uploadedAt';
+    const sortDir = sortOrder === 'asc' ? 1 : -1;
+
+    const pageNum = Math.max(parseInt(page, 10) || 1, 1);
+    const limitNum = Math.min(Math.max(parseInt(limit, 10) || 10, 1), 100);
+    const skip = (pageNum - 1) * limitNum;
+
+    const [files, total, availableTypes] = await Promise.all([
+      FileRecord.find(query)
+        .sort({ [sortField]: sortDir, _id: -1 })
+        .skip(skip)
+        .limit(limitNum)
+        .populate('owner', 'fullName email')
+        .populate('lastEditedBy', 'fullName email')
+        .select(
+          'owner originalName fileExtension mimeType sizeBytes encryptedSizeBytes isEncrypted encryptionAlgorithm cloudinaryPublicId sharedWith uploadedAt version lastEditedBy lastEditedAt createdAt updatedAt'
+        ),
+      FileRecord.countDocuments(query),
+      FileRecord.distinct('fileExtension', { owner: req.user._id }),
+    ]);
+
+    const fileIds = files.map((f) => f._id);
+    const countsAgg = fileIds.length
+      ? await AccessPolicy.aggregate([
+          { $match: { file: { $in: fileIds } } },
+          { $group: { _id: '$file', count: { $sum: 1 } } },
+        ])
+      : [];
+    const countMap = new Map(countsAgg.map((row) => [row._id.toString(), row.count]));
+
+    return res.status(200).json({
+      status: 'success',
+      files: files.map((file) => ({
+        ...file.toSafeObject(),
+        isOwner: true,
+        userPermission: 'owner',
+        permissions: { ...OWNER_PERMISSIONS },
+        sharedCount: countMap.get(file._id.toString()) || 0,
+      })),
+      pagination: {
+        page: pageNum,
+        limit: limitNum,
+        total,
+        totalPages: Math.max(Math.ceil(total / limitNum), 1),
+      },
+      availableTypes: availableTypes.filter(Boolean).sort(),
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * GET /api/files/:id
+ * Returns metadata for a single file (owner or user with active Read/Download/Write policy).
+ */
+export const getFileDetails = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Invalid file ID.',
+      });
+    }
+
+    const file = await FileRecord.findById(id)
+      .populate('owner', 'fullName email')
+      .populate('lastEditedBy', 'fullName email')
+      .select(
+        'owner originalName fileExtension mimeType sizeBytes encryptedSizeBytes isEncrypted encryptionAlgorithm cloudinaryPublicId sharedWith uploadedAt version lastEditedBy lastEditedAt createdAt updatedAt'
+      );
+
+    if (!file) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'File not found.',
+      });
+    }
+
+    const access = await checkFileAccess(file, req.user._id, 'read');
+    if (!access.allowed && !access.permissions.canDownload && !access.permissions.canWrite) {
+      return res.status(403).json({
+        status: 'error',
+        message: 'You do not have permission to access this file.',
+      });
+    }
+
+    const sharedCount = await AccessPolicy.countDocuments({ file: file._id });
+
+    return res.status(200).json({
+      status: 'success',
+      file: {
+        ...file.toSafeObject(),
+        isOwner: access.isOwner,
+        userPermission: access.role,
+        permissions: access.permissions,
+        sharedCount,
+      },
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * GET /api/files/:id/view
+ * Requires owner or active AccessPolicy with canRead = true.
+ */
+export const viewFile = async (req, res, next) => {
+  let decryptedBuffer = null;
+  try {
+    const result = await retrieveAndDecryptFile({
+      fileId: req.params.id,
+      user: req.user,
+      requiredAction: 'read',
+      req,
+    });
+    decryptedBuffer = result.decryptedBuffer;
+
+    await recordAuditLog({
+      userId: req.user._id,
+      actorEmail: req.user.email,
+      action: 'File view',
+      category: 'file',
+      status: 'success',
+      fileId: result.file._id,
+      fileOwnerId: result.file.owner,
+      fileName: result.file.originalName,
+      description: `${result.file.originalName} decrypted and verified for authorized preview.`,
+      metadata: { version: result.file.version || 1 },
+      req,
+    });
+
+    setSecureFileHeaders(res, result.file, decryptedBuffer.length, 'inline');
+    res.status(200).end(decryptedBuffer);
+  } catch (error) {
+    return next(error);
+  } finally {
+    if (decryptedBuffer) {
+      decryptedBuffer.fill(0);
+    }
+  }
+};
+
+/**
+ * GET /api/files/:id/download
+ * Requires owner or active AccessPolicy with canDownload = true.
+ */
+export const downloadFile = async (req, res, next) => {
+  let decryptedBuffer = null;
+  try {
+    const result = await retrieveAndDecryptFile({
+      fileId: req.params.id,
+      user: req.user,
+      requiredAction: 'download',
+      req,
+    });
+    decryptedBuffer = result.decryptedBuffer;
+
+    await recordAuditLog({
+      userId: req.user._id,
+      actorEmail: req.user.email,
+      action: 'File download',
+      category: 'file',
+      status: 'success',
+      fileId: result.file._id,
+      fileOwnerId: result.file.owner,
+      fileName: result.file.originalName,
+      description: `${result.file.originalName} decrypted, integrity-verified, and downloaded.`,
+      metadata: { version: result.file.version || 1 },
+      req,
+    });
+
+    setSecureFileHeaders(res, result.file, decryptedBuffer.length, 'attachment');
+    res.status(200).end(decryptedBuffer);
+  } catch (error) {
+    return next(error);
+  } finally {
+    if (decryptedBuffer) {
+      decryptedBuffer.fill(0);
+    }
+  }
+};
+
+/**
+ * PUT /api/files/:id/edit
+ * Requires owner or active AccessPolicy with canWrite = true.
+ * Re-encrypts updated content with a fresh 256-bit DEK and fresh 12-byte nonce.
+ */
+export const editFile = async (req, res, next) => {
+  let newUploadedPublicId = null;
+
+  try {
+    const { id } = req.params;
+    const { content } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Invalid file ID.',
+      });
+    }
+
+    if (typeof content !== 'string') {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Updated file content must be provided as text.',
+      });
+    }
+
+    const file = await FileRecord.findById(id).select('+nonce +authTag +wrappedKey');
+    if (!file) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'File not found.',
+      });
+    }
+
+    const access = await checkFileAccess(file, req.user._id, 'write');
+    if (!access.allowed) {
+      await recordAuditLog({
+        userId: req.user._id,
+        actorEmail: req.user.email,
+        action: 'Unauthorized access attempt',
+        category: 'security',
+        status: 'failure',
+        fileId: file._id,
+        fileOwnerId: file.owner,
+        fileName: file.originalName,
+        description: `Blocked unauthorized edit attempt on ${file.originalName}.`,
+        metadata: { attemptedAction: 'edit' },
+        req,
+      });
+      return res.status(403).json({
+        status: 'error',
+        message: 'You do not have write permission to edit this file.',
+      });
+    }
+
+    const ext = (file.fileExtension || path.extname(file.originalName).replace('.', '')).toLowerCase();
+    if (!EDITABLE_EXTENSIONS.has(ext)) {
+      return res.status(400).json({
+        status: 'error',
+        message: `In-app editing is not supported for .${ext || 'unknown'} files. Only TXT and CSV files can be edited.`,
+      });
+    }
+
+    const newPlainBuffer = Buffer.from(content, 'utf8');
+    const oldPublicId = file.cloudinaryPublicId;
+
+    const {
+      encryptedBuffer,
+      algorithm,
+      nonce,
+      authTag,
+      wrappedKey,
+    } = encryptBuffer(newPlainBuffer);
+
+    const cloudResult = await uploadEncryptedBuffer(encryptedBuffer, ext);
+    newUploadedPublicId = cloudResult.publicId;
+
+    file.sizeBytes = newPlainBuffer.length;
+    file.encryptedSizeBytes = encryptedBuffer.length;
+    file.encryptionAlgorithm = algorithm;
+    file.nonce = nonce;
+    file.authTag = authTag;
+    file.wrappedKey = wrappedKey;
+    file.cloudinaryPublicId = cloudResult.publicId;
+    file.cloudinaryUrl = cloudResult.secureUrl;
+    file.version = (file.version || 1) + 1;
+    file.lastEditedBy = req.user._id;
+    file.lastEditedAt = new Date();
+    await file.save();
+
+    if (oldPublicId && oldPublicId !== cloudResult.publicId) {
+      deleteEncryptedAsset(oldPublicId).catch(() => {});
+    }
+
+    await recordAuditLog({
+      userId: req.user._id,
+      actorEmail: req.user.email,
+      action: 'File edit',
+      category: 'file',
+      status: 'success',
+      fileId: file._id,
+      fileOwnerId: file.owner,
+      fileName: file.originalName,
+      description: `${file.originalName} updated to v${file.version} and re-encrypted with a fresh AES-256-GCM key and nonce.`,
+      metadata: { version: file.version, algorithm },
+      req,
+    });
+
+    return res.status(200).json({
+      status: 'success',
+      message: `${file.originalName} updated (v${file.version}) and re-encrypted securely.`,
+      file: {
+        ...file.toSafeObject(),
+        isOwner: access.isOwner,
+        userPermission: access.role,
+        permissions: access.permissions,
+      },
+    });
+  } catch (error) {
+    if (newUploadedPublicId) {
+      deleteEncryptedAsset(newUploadedPublicId).catch(() => {});
+    }
+    return next(error);
+  }
+};
+
+/**
+ * PUT /api/files/:id/replace
+ * Upload-and-replace workflow for ANY supported file format (PDF, DOCX, XLSX, JPG, PNG, TXT, CSV).
+ * Strictly requires owner or AccessPolicy with canWrite = true.
+ * Preserves the previous encrypted version if validation, encryption, upload, or DB update fails.
+ */
+export const replaceFile = async (req, res, next) => {
+  let newUploadedPublicId = null;
+
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ status: 'error', message: 'Invalid file ID.' });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'No replacement file provided. Please select a file to upload.',
+      });
+    }
+
+    const file = await FileRecord.findById(id).select('+nonce +authTag +wrappedKey');
+    if (!file) {
+      return res.status(404).json({ status: 'error', message: 'File not found.' });
+    }
+
+    const access = await checkFileAccess(file, req.user._id, 'write');
+    if (!access.allowed) {
+      await recordAuditLog({
+        userId: req.user._id,
+        actorEmail: req.user.email,
+        action: 'Unauthorized access attempt',
+        category: 'security',
+        status: 'failure',
+        fileId: file._id,
+        fileOwnerId: file.owner,
+        fileName: file.originalName,
+        description: `Blocked unauthorized replace attempt on ${file.originalName}.`,
+        metadata: { attemptedAction: 'replace' },
+        req,
+      });
+      return res.status(403).json({
+        status: 'error',
+        message: 'You do not have write permission to replace this file.',
+      });
+    }
+
+    const uploadedExt = path.extname(req.file.originalname || '').replace('.', '').toLowerCase();
+    const existingExt = (file.fileExtension || path.extname(file.originalName).replace('.', '')).toLowerCase();
+
+    if (existingExt && uploadedExt && existingExt !== uploadedExt) {
+      return res.status(400).json({
+        status: 'error',
+        message: `File type mismatch: expected a .${existingExt.toUpperCase()} file to replace ${file.originalName}.`,
+      });
+    }
+
+    // Encrypt replacement strictly in memory with a brand-new 256-bit DEK and unique 12-byte nonce
+    const {
+      encryptedBuffer,
+      algorithm,
+      nonce,
+      authTag,
+      wrappedKey,
+    } = encryptBuffer(req.file.buffer);
+
+    // Upload the newly encrypted version BEFORE modifying the DB pointer
+    const cloudResult = await uploadEncryptedBuffer(encryptedBuffer, existingExt || uploadedExt);
+    newUploadedPublicId = cloudResult.publicId;
+
+    const oldPublicId = file.cloudinaryPublicId;
+
+    file.sizeBytes = req.file.size;
+    file.encryptedSizeBytes = encryptedBuffer.length;
+    file.mimeType = req.file.mimetype || file.mimeType;
+    file.encryptionAlgorithm = algorithm;
+    file.nonce = nonce;
+    file.authTag = authTag;
+    file.wrappedKey = wrappedKey;
+    file.cloudinaryPublicId = cloudResult.publicId;
+    file.cloudinaryUrl = cloudResult.secureUrl;
+    file.version = (file.version || 1) + 1;
+    file.lastEditedBy = req.user._id;
+    file.lastEditedAt = new Date();
+    await file.save();
+
+    // Remove previous encrypted version ONLY after MongoDB update succeeds
+    if (oldPublicId && oldPublicId !== cloudResult.publicId) {
+      deleteEncryptedAsset(oldPublicId).catch(() => {});
+    }
+
+    await recordAuditLog({
+      userId: req.user._id,
+      actorEmail: req.user.email,
+      action: 'File edit',
+      category: 'file',
+      status: 'success',
+      fileId: file._id,
+      fileOwnerId: file.owner,
+      fileName: file.originalName,
+      description: `${file.originalName} replaced with v${file.version} and re-encrypted with a fresh AES-256-GCM key and nonce.`,
+      metadata: { version: file.version, algorithm, mode: 'replace' },
+      req,
+    });
+
+    return res.status(200).json({
+      status: 'success',
+      message: `${file.originalName} updated to v${file.version} and re-encrypted securely.`,
+      file: {
+        ...file.toSafeObject(),
+        isOwner: access.isOwner,
+        userPermission: access.role,
+        permissions: access.permissions,
+      },
+    });
+  } catch (error) {
+    // If anything fails after new Cloudinary upload, remove the orphan and keep previous version intact
+    if (newUploadedPublicId) {
+      deleteEncryptedAsset(newUploadedPublicId).catch(() => {});
+    }
+    return next(error);
+  }
+};
+
+/**
+ * DELETE /api/files/:id
+ * Owner only: deletes encrypted object from Cloudinary, AccessPolicy rows, and FileRecord metadata.
+ */
+export const deleteFile = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Invalid file ID.',
+      });
+    }
+
+    const file = await FileRecord.findById(id);
+    if (!file) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'File not found.',
+      });
+    }
+
+    const access = await checkFileAccess(file, req.user._id, 'delete');
+    if (!access.allowed) {
+      return res.status(403).json({
+        status: 'error',
+        message: 'Only the file owner can delete this file.',
+      });
+    }
+
+    if (file.cloudinaryPublicId) {
+      const result = await deleteEncryptedAsset(file.cloudinaryPublicId);
+      if (result?.result && result.result !== 'ok' && result.result !== 'not found') {
+        throw new Error(`Failed to remove encrypted asset from Cloudinary (${result.result}).`);
+      }
+    }
+
+    const fileName = file.originalName;
+    await AccessPolicy.deleteMany({ file: file._id });
+    await file.deleteOne();
+
+    await recordAuditLog({
+      userId: req.user._id,
+      actorEmail: req.user.email,
+      action: 'File deletion',
+      category: 'file',
+      status: 'success',
+      fileId: file._id,
+      fileOwnerId: file.owner,
+      fileName,
+      description: `${fileName}, its encrypted cloud object, and sharing policies were permanently deleted.`,
+      req,
+    });
+
+    return res.status(200).json({
+      status: 'success',
+      message: `${fileName} deleted successfully.`,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * POST /api/files/bulk-delete
+ * Owner only: deletes multiple files, their Cloudinary objects, and their AccessPolicy records.
+ */
+export const bulkDeleteFiles = async (req, res, next) => {
+  try {
+    const { fileIds } = req.body;
+
+    if (!Array.isArray(fileIds) || fileIds.length === 0) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Please provide at least one file ID to delete.',
+      });
+    }
+
+    const validIds = fileIds.filter((id) => mongoose.Types.ObjectId.isValid(id));
+    if (validIds.length === 0) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'No valid file IDs provided.',
+      });
+    }
+
+    const files = await FileRecord.find({
+      _id: { $in: validIds },
+      owner: req.user._id,
+    });
+
+    if (files.length === 0) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'No matching files found for your account.',
+      });
+    }
+
+    let deletedCount = 0;
+    const errors = [];
+
+    for (const file of files) {
+      try {
+        if (file.cloudinaryPublicId) {
+          await deleteEncryptedAsset(file.cloudinaryPublicId);
+        }
+        await AccessPolicy.deleteMany({ file: file._id });
+        await file.deleteOne();
+        deletedCount += 1;
+      } catch (err) {
+        errors.push({ id: file._id, name: file.originalName, message: err.message });
+      }
+    }
+
+    if (deletedCount > 0) {
+      await recordAuditLog({
+        userId: req.user._id,
+        actorEmail: req.user.email,
+        action: 'File deletion',
+        category: 'file',
+        status: 'success',
+        description: `${deletedCount} encrypted file(s) permanently deleted via bulk action.`,
+        metadata: { deletedCount },
+        req,
+      });
+    }
+
+    return res.status(200).json({
+      status: 'success',
+      message: `Deleted ${deletedCount} file(s).`,
+      deletedCount,
+      errors,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
