@@ -74,9 +74,12 @@ export function getFileDetails(fileId) {
   return apiRequest(`/files/${fileId}`);
 }
 
-export async function fetchDecryptedFileBlob(fileId, mode = 'view') {
+export async function fetchDecryptedFileBlob(fileId, mode = 'view', source = null) {
   const token = getStoredToken();
-  const endpoint = mode === 'download' ? `/files/${fileId}/download` : `/files/${fileId}/view`;
+  let endpoint = mode === 'download' ? `/files/${fileId}/download` : `/files/${fileId}/view`;
+  if (mode === 'download' && source) {
+    endpoint += `?source=${encodeURIComponent(source)}`;
+  }
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     method: 'GET',
@@ -101,8 +104,8 @@ export async function fetchDecryptedFileBlob(fileId, mode = 'view') {
   return { blob, contentType };
 }
 
-export async function triggerFileDownload(file) {
-  const { blob } = await fetchDecryptedFileBlob(file._id || file.id, 'download');
+export async function triggerFileDownload(file, source = 'FILE_LIST') {
+  const { blob } = await fetchDecryptedFileBlob(file._id || file.id, 'download', source);
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;

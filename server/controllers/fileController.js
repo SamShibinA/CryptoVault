@@ -20,6 +20,12 @@ const SORT_FIELD_MAP = {
 };
 
 const EDITABLE_EXTENSIONS = new Set(['txt', 'csv']);
+const ALLOWED_DOWNLOAD_SOURCES = new Set(['PDF_VIEWER', 'FILE_LIST']);
+
+const resolveDownloadSource = (rawSource) => {
+  const normalized = typeof rawSource === 'string' ? rawSource.trim().toUpperCase() : '';
+  return ALLOWED_DOWNLOAD_SOURCES.has(normalized) ? normalized : 'FILE_LIST';
+};
 
 const sanitizeFilename = (name = 'file') => {
   return name.replace(/["\\\r\n]/g, '_').trim() || 'file';
@@ -45,7 +51,7 @@ const setSecureFileHeaders = (res, file, bufferLength, disposition = 'inline') =
  * fetches encrypted blob from Cloudinary, unwraps DEK using master key,
  * decrypts with AES-256-GCM, and verifies authentication tag.
  */
-const retrieveAndDecryptFile = async ({ fileId, user, requiredAction, req }) => {
+const retrieveAndDecryptFile = async ({ fileId, user, requiredAction, source = null, req }) => {
   if (!mongoose.Types.ObjectId.isValid(fileId)) {
     const err = new Error('Invalid file ID.');
     err.status = 400;
@@ -71,30 +77,39 @@ const retrieveAndDecryptFile = async ({ fileId, user, requiredAction, req }) => 
       fileOwnerId: file.owner,
       fileName: file.originalName,
       description: `Blocked unauthorized ${requiredAction} attempt on ${file.originalName}.`,
-      metadata: { attemptedAction: requiredAction },
+      metadata: source ? { attemptedAction: requiredAction, source } : { attemptedAction: requiredAction },
       req,
     });
     const err = new Error(`You do not have ${requiredAction} permission for this file.`);
     err.status = 403;
+    err.auditLogged = true;
     throw err;
   }
 
   if (!file.isEncrypted || !file.nonce || !file.authTag || !file.wrappedKey?.ciphertext) {
     const err = new Error('File cryptographic metadata is incomplete or corrupted.');
     err.status = 422;
+    err.fileMeta = { id: file._id, owner: file.owner, name: file.originalName };
     throw err;
   }
 
   if (!file.cloudinaryPublicId && !file.cloudinaryUrl) {
     const err = new Error('Encrypted file reference is missing from cloud storage.');
     err.status = 404;
+    err.fileMeta = { id: file._id, owner: file.owner, name: file.originalName };
     throw err;
   }
 
-  const encryptedBuffer = await downloadEncryptedBuffer(
-    file.cloudinaryPublicId,
-    file.cloudinaryUrl
-  );
+  let encryptedBuffer;
+  try {
+    encryptedBuffer = await downloadEncryptedBuffer(
+      file.cloudinaryPublicId,
+      file.cloudinaryUrl
+    );
+  } catch (err) {
+    err.fileMeta = { id: file._id, owner: file.owner, name: file.originalName };
+    throw err;
+  }
 
   let decryptedBuffer;
   try {
@@ -115,13 +130,14 @@ const retrieveAndDecryptFile = async ({ fileId, user, requiredAction, req }) => 
       fileOwnerId: file.owner,
       fileName: file.originalName,
       description: `AES-256-GCM integrity verification failed for ${file.originalName}.`,
-      metadata: { reason: 'auth_tag_mismatch' },
+      metadata: source ? { reason: 'auth_tag_mismatch', source } : { reason: 'auth_tag_mismatch' },
       req,
     });
     const err = new Error(
       'Integrity verification failed: the encrypted file may be corrupted or tampered with.'
     );
     err.status = 422;
+    err.auditLogged = true;
     throw err;
   }
 
@@ -403,11 +419,13 @@ export const viewFile = async (req, res, next) => {
  */
 export const downloadFile = async (req, res, next) => {
   let decryptedBuffer = null;
+  const source = resolveDownloadSource(req.query.source);
   try {
     const result = await retrieveAndDecryptFile({
       fileId: req.params.id,
       user: req.user,
       requiredAction: 'download',
+      source,
       req,
     });
     decryptedBuffer = result.decryptedBuffer;
@@ -421,14 +439,29 @@ export const downloadFile = async (req, res, next) => {
       fileId: result.file._id,
       fileOwnerId: result.file.owner,
       fileName: result.file.originalName,
-      description: `${result.file.originalName} decrypted, integrity-verified, and downloaded.`,
-      metadata: { version: result.file.version || 1 },
+      description: `${result.file.originalName} downloaded (${source === 'PDF_VIEWER' ? 'PDF viewer' : 'file list'}).`,
+      metadata: { source, version: result.file.version || 1 },
       req,
     });
 
     setSecureFileHeaders(res, result.file, decryptedBuffer.length, 'attachment');
     res.status(200).end(decryptedBuffer);
   } catch (error) {
+    if (!error.auditLogged && error.fileMeta) {
+      await recordAuditLog({
+        userId: req.user._id,
+        actorEmail: req.user.email,
+        action: 'File download',
+        category: 'file',
+        status: 'failure',
+        fileId: error.fileMeta.id,
+        fileOwnerId: error.fileMeta.owner,
+        fileName: error.fileMeta.name,
+        description: `Failed to download ${error.fileMeta.name}: ${error.message}`,
+        metadata: { source, reason: error.status === 404 ? 'file_unavailable' : 'download_failed' },
+        req,
+      });
+    }
     return next(error);
   } finally {
     if (decryptedBuffer) {
