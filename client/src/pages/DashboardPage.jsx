@@ -140,8 +140,8 @@ function DashboardPage() {
       )}
 
       {/* Summary Cards */}
-      <Grid container spacing={2} sx={{ mb: 2.5 }}>
-        <Grid item xs={12} sm={6} lg={3}>
+      <Grid container spacing={2} alignItems="stretch" sx={{ mb: 2.5 }}>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }} sx={{ display: 'flex', minWidth: 0 }}>
           <StatCard
             title="Total Files"
             value={stats.totalFiles}
@@ -150,7 +150,7 @@ function DashboardPage() {
             loading={loading}
           />
         </Grid>
-        <Grid item xs={12} sm={6} lg={3}>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }} sx={{ display: 'flex', minWidth: 0 }}>
           <StatCard
             title="Protected Files"
             value={stats.encryptedFiles}
@@ -159,7 +159,7 @@ function DashboardPage() {
             loading={loading}
           />
         </Grid>
-        <Grid item xs={12} sm={6} lg={3}>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }} sx={{ display: 'flex', minWidth: 0 }}>
           <StatCard
             title="Shared Files"
             value={stats.sharedFiles}
@@ -169,7 +169,7 @@ function DashboardPage() {
             loading={loading}
           />
         </Grid>
-        <Grid item xs={12} sm={6} lg={3}>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }} sx={{ display: 'flex', minWidth: 0 }}>
           <StatCard
             title="Storage Used"
             value={formatBytes(stats.storageUsedBytes)}
@@ -182,10 +182,10 @@ function DashboardPage() {
       </Grid>
 
       {/* Recent Files + Storage Usage */}
-      <Grid container spacing={2} sx={{ mb: 2.5 }}>
-        <Grid item xs={12} lg={8}>
-          <Card sx={{ height: '100%' }}>
-            <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
+      <Grid container spacing={2} alignItems="stretch" sx={{ mb: 2.5 }}>
+        <Grid size={{ xs: 12, lg: 8 }} sx={{ display: 'flex', minWidth: 0 }}>
+          <Card sx={{ width: '100%', height: '100%', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+            <CardContent sx={{ p: 0, flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, '&:last-child': { pb: 0 } }}>
               <Stack
                 direction="row"
                 justifyContent="space-between"
@@ -282,7 +282,7 @@ function DashboardPage() {
           </Card>
         </Grid>
 
-        <Grid item xs={12} lg={4}>
+        <Grid size={{ xs: 12, lg: 4 }} sx={{ display: 'flex', minWidth: 0 }}>
           <StorageCard
             usedBytes={stats.storageUsedBytes}
             quotaBytes={stats.storageQuotaBytes}
@@ -294,10 +294,10 @@ function DashboardPage() {
       </Grid>
 
       {/* Recent Activity + Security Overview */}
-      <Grid container spacing={2}>
-        <Grid item xs={12} lg={7}>
-          <Card sx={{ height: '100%' }}>
-            <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
+      <Grid container spacing={2} alignItems="stretch">
+        <Grid size={{ xs: 12, lg: 7 }} sx={{ display: 'flex', minWidth: 0 }}>
+          <Card sx={{ width: '100%', height: '100%', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+            <CardContent sx={{ p: 0, flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, '&:last-child': { pb: 0 } }}>
               <Stack
                 direction="row"
                 justifyContent="space-between"
@@ -380,9 +380,9 @@ function DashboardPage() {
           </Card>
         </Grid>
 
-        <Grid item xs={12} lg={5}>
-          <Card sx={{ height: '100%' }}>
-            <CardContent sx={{ p: 2.5 }}>
+        <Grid size={{ xs: 12, lg: 5 }} sx={{ display: 'flex', minWidth: 0 }}>
+          <Card sx={{ width: '100%', height: '100%', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+            <CardContent sx={{ p: 2.5, flex: 1, display: 'flex', flexDirection: 'column' }}>
               <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 0.25 }}>
                 Security Overview
               </Typography>
@@ -420,36 +420,58 @@ function DashboardPage() {
                       ok: true,
                     },
                   ].map((row) => (
-                    <Stack
+                    <Box
                       key={row.label}
-                      direction="row"
-                      justifyContent="space-between"
-                      alignItems="center"
                       sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        columnGap: 1.5,
+                        rowGap: 1,
+                        minHeight: 44,
                         px: 1.75,
-                        py: 1.15,
+                        py: 1,
                         borderRadius: 1.75,
                         bgcolor: '#F8FAFC',
                         border: '1px solid #E5E7EB',
                       }}
                     >
-                      <Stack direction="row" spacing={1} alignItems="center">
+                      <Box
+                        sx={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 1.25,
+                          minWidth: 0,
+                          flex: '1 1 auto',
+                        }}
+                      >
                         {row.ok ? (
-                          <CheckCircleOutlinedIcon sx={{ fontSize: 16, color: 'success.main' }} />
+                          <CheckCircleOutlinedIcon sx={{ fontSize: 16, color: 'success.main', flexShrink: 0 }} />
                         ) : (
-                          <InfoOutlinedIcon sx={{ fontSize: 16, color: 'warning.main' }} />
+                          <InfoOutlinedIcon sx={{ fontSize: 16, color: 'warning.main', flexShrink: 0 }} />
                         )}
-                        <Typography variant="body2" sx={{ fontSize: '0.82rem', fontWeight: 500 }}>
+                        <Typography
+                          variant="body2"
+                          sx={{ fontSize: '0.82rem', fontWeight: 500, lineHeight: 1.3 }}
+                        >
                           {row.label}
                         </Typography>
-                      </Stack>
+                      </Box>
                       <Chip
                         size="small"
                         label={row.value}
                         color={row.ok ? 'success' : 'warning'}
                         variant="outlined"
+                        sx={{
+                          flexShrink: 0,
+                          height: 24,
+                          '& .MuiChip-label': {
+                            px: 1.25,
+                          },
+                        }}
                       />
-                    </Stack>
+                    </Box>
                   ))}
                 </Stack>
               )}

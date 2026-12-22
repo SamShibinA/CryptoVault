@@ -27,9 +27,9 @@ function SettingsPage() {
         </Typography>
       </Box>
 
-      <Grid container spacing={2.5}>
-        <Grid item xs={12} md={7}>
-          <Card>
+      <Grid container spacing={2.5} alignItems="stretch">
+        <Grid size={{ xs: 12, md: 7 }} sx={{ display: 'flex', minWidth: 0 }}>
+          <Card sx={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
             <CardContent sx={{ p: 3 }}>
               <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2.5 }}>
                 <Avatar
@@ -77,8 +77,8 @@ function SettingsPage() {
           </Card>
         </Grid>
 
-        <Grid item xs={12} md={5}>
-          <Card sx={{ height: '100%' }}>
+        <Grid size={{ xs: 12, md: 5 }} sx={{ display: 'flex', minWidth: 0 }}>
+          <Card sx={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
             <CardContent sx={{ p: 3 }}>
               <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 0.25 }}>
                 Account Protection

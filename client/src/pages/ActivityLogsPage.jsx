@@ -137,8 +137,8 @@ function ActivityLogsPage() {
       </Stack>
 
       {/* Compact Summary Cards */}
-      <Grid container spacing={2} sx={{ mb: 2.5 }}>
-        <Grid item xs={12} sm={6} lg={3}>
+      <Grid container spacing={2} alignItems="stretch" sx={{ mb: 2.5 }}>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }} sx={{ display: 'flex', minWidth: 0 }}>
           <StatCard
             title="Total Events"
             value={summary.totalEvents}
@@ -146,7 +146,7 @@ function ActivityLogsPage() {
             loading={loading}
           />
         </Grid>
-        <Grid item xs={12} sm={6} lg={3}>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }} sx={{ display: 'flex', minWidth: 0 }}>
           <StatCard
             title="Successful"
             value={summary.successCount}
@@ -155,7 +155,7 @@ function ActivityLogsPage() {
             loading={loading}
           />
         </Grid>
-        <Grid item xs={12} sm={6} lg={3}>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }} sx={{ display: 'flex', minWidth: 0 }}>
           <StatCard
             title="Failures"
             value={summary.failureCount}
@@ -164,7 +164,7 @@ function ActivityLogsPage() {
             loading={loading}
           />
         </Grid>
-        <Grid item xs={12} sm={6} lg={3}>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }} sx={{ display: 'flex', minWidth: 0 }}>
           <StatCard
             title="Security Alerts"
             value={summary.securityAlerts}
@@ -309,11 +309,21 @@ function ActivityLogsPage() {
                         <Typography variant="body2" sx={{ fontWeight: 600 }}>
                           {sanitizeSecurityText(log.action)}
                         </Typography>
-                        <Chip
-                          size="small"
-                          label={CATEGORY_LABELS[log.category] || log.category}
-                          sx={{ mt: 0.35, height: 19, fontSize: '0.66rem', bgcolor: '#F1F5F9', color: '#475569' }}
-                        />
+                        <Stack direction="row" spacing={0.5} sx={{ mt: 0.35 }} flexWrap="wrap">
+                          <Chip
+                            size="small"
+                            label={CATEGORY_LABELS[log.category] || log.category}
+                            sx={{ height: 19, fontSize: '0.66rem', bgcolor: '#F1F5F9', color: '#475569' }}
+                          />
+                          {log.metadata?.source && (
+                            <Chip
+                              size="small"
+                              label={log.metadata.source === 'PDF_VIEWER' ? 'PDF Viewer' : 'File List'}
+                              variant="outlined"
+                              sx={{ height: 19, fontSize: '0.66rem' }}
+                            />
+                          )}
+                        </Stack>
                       </TableCell>
                       <TableCell>
                         <Typography variant="body2" sx={{ fontWeight: 500 }}>

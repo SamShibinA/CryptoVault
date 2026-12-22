@@ -18,8 +18,8 @@ function StorageCard({
   const dashOffset = circumference - (percentUsed / 100) * circumference;
 
   return (
-    <Card sx={{ height: '100%' }}>
-      <CardContent sx={{ p: 2.5, height: '100%', display: 'flex', flexDirection: 'column' }}>
+    <Card sx={{ width: '100%', height: '100%', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+      <CardContent sx={{ p: 2.5, flex: 1, display: 'flex', flexDirection: 'column' }}>
         <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 0.25 }}>
           Storage Usage
         </Typography>

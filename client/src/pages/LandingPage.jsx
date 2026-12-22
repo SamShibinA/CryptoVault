@@ -24,6 +24,7 @@ import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import { Link as RouterLink } from 'react-router-dom';
 
@@ -243,8 +244,8 @@ function LandingPage() {
         }}
       >
         <Container maxWidth="lg">
-          <Grid container spacing={{ xs: 5, md: 7 }} alignItems="center">
-            <Grid item xs={12} md={6}>
+          <Grid container spacing={{ xs: 4, md: 6 }} alignItems="center">
+            <Grid size={{ xs: 12, md: 6 }} sx={{ minWidth: 0 }}>
               <Chip
                 size="small"
                 icon={<LockOutlinedIcon sx={{ fontSize: '13px !important', color: '#4F6BED !important' }} />}
@@ -305,7 +306,7 @@ function LandingPage() {
               </Stack>
             </Grid>
 
-            <Grid item xs={12} md={6}>
+            <Grid size={{ xs: 12, md: 6 }} sx={{ minWidth: 0 }}>
               <VaultIllustration />
             </Grid>
           </Grid>
@@ -327,11 +328,27 @@ function LandingPage() {
             </Typography>
           </Box>
 
-          <Grid container spacing={2.5}>
+          <Grid container spacing={2.5} alignItems="stretch">
             {trustedFeatures.map((feature) => (
-              <Grid item xs={12} sm={6} md={3} key={feature.title}>
-                <Card sx={{ height: '100%', bgcolor: '#FFFFFF' }}>
-                  <CardContent sx={{ p: 2.5 }}>
+              <Grid size={{ xs: 12, sm: 6, md: 3 }} key={feature.title} sx={{ display: 'flex', minWidth: 0 }}>
+                <Card
+                  sx={{
+                    width: '100%',
+                    height: '100%',
+                    bgcolor: '#FFFFFF',
+                    display: 'flex',
+                    flexDirection: 'column',
+                  }}
+                >
+                  <CardContent
+                    sx={{
+                      p: 2.5,
+                      flex: 1,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      '&:last-child': { pb: 2.5 },
+                    }}
+                  >
                     <Box
                       sx={{
                         width: 38,
@@ -342,6 +359,7 @@ function LandingPage() {
                         alignItems: 'center',
                         justifyContent: 'center',
                         mb: 1.75,
+                        flexShrink: 0,
                       }}
                     >
                       {feature.icon}
@@ -349,7 +367,7 @@ function LandingPage() {
                     <Typography variant="h6" sx={{ fontSize: '0.94rem', mb: 0.75 }}>
                       {feature.title}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
                       {feature.description}
                     </Typography>
                   </CardContent>
@@ -383,13 +401,20 @@ function LandingPage() {
             </Typography>
           </Box>
 
-          <Grid container spacing={2.5}>
-            {howItWorksSteps.map((item) => (
-              <Grid item xs={12} sm={6} md={3} key={item.step}>
+          <Grid container spacing={2.5} alignItems="stretch">
+            {howItWorksSteps.map((item, index) => (
+              <Grid
+                size={{ xs: 12, sm: 6, md: 3 }}
+                key={item.step}
+                sx={{ display: 'flex', minWidth: 0, position: 'relative' }}
+              >
                 <Box
                   sx={{
                     p: 2.5,
+                    width: '100%',
                     height: '100%',
+                    display: 'flex',
+                    flexDirection: 'column',
                     borderRadius: 2.5,
                     bgcolor: '#F8FAFC',
                     border: '1px solid #E5E7EB',
@@ -414,10 +439,30 @@ function LandingPage() {
                   <Typography variant="h6" sx={{ fontSize: '0.94rem', mb: 0.5 }}>
                     {item.title}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
                     {item.description}
                   </Typography>
                 </Box>
+                {index < howItWorksSteps.length - 1 && (
+                  <Box
+                    aria-hidden="true"
+                    sx={{
+                      display: { xs: 'none', md: 'flex' },
+                      position: 'absolute',
+                      top: '50%',
+                      right: -20,
+                      transform: 'translateY(-50%)',
+                      width: 20,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: '#94A3B8',
+                      zIndex: 1,
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <ChevronRightIcon sx={{ fontSize: 18 }} />
+                  </Box>
+                )}
               </Grid>
             ))}
           </Grid>
@@ -427,8 +472,8 @@ function LandingPage() {
       {/* Security Section */}
       <Box id="security" sx={{ py: { xs: 7, md: 9 }, bgcolor: '#F8FAFC' }}>
         <Container maxWidth="lg">
-          <Grid container spacing={5} alignItems="flex-start">
-            <Grid item xs={12} md={4}>
+          <Grid container spacing={4} alignItems="flex-start">
+            <Grid size={{ xs: 12, md: 4 }} sx={{ minWidth: 0 }}>
               <Typography variant="overline" sx={{ color: '#4F6BED' }}>
                 Security
               </Typography>
@@ -441,7 +486,7 @@ function LandingPage() {
               </Typography>
             </Grid>
 
-            <Grid item xs={12} md={8}>
+            <Grid size={{ xs: 12, md: 8 }} sx={{ minWidth: 0 }}>
               <Paper variant="outlined" sx={{ borderRadius: 2.5, overflow: 'hidden', bgcolor: '#FFFFFF' }}>
                 {securityPillars.map((pillar, index) => (
                   <Box key={pillar.title}>

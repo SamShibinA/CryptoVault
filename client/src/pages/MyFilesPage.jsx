@@ -505,15 +505,16 @@ function MyFilesPage() {
             </TableContainer>
           ) : (
             <Box sx={{ p: 2 }}>
-              <Grid container spacing={2}>
+              <Grid container spacing={2} alignItems="stretch">
                 {files.map((file) => {
                   const isSelected = selectedIds.includes(file._id);
                   return (
-                    <Grid item xs={12} sm={6} lg={4} key={file._id}>
+                    <Grid size={{ xs: 12, sm: 6, lg: 4 }} key={file._id} sx={{ display: 'flex', minWidth: 0 }}>
                       <Paper
                         variant="outlined"
                         sx={{
                           p: 2,
+                          width: '100%',
                           borderRadius: 2,
                           height: '100%',
                           display: 'flex',

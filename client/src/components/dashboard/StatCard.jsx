@@ -10,17 +10,34 @@ function StatCard({
   loading = false,
 }) {
   return (
-    <Card sx={{ height: '100%' }}>
-      <CardContent sx={{ p: 2.25, '&:last-child': { pb: 2.25 } }}>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1.5}>
-          <Box sx={{ minWidth: 0 }}>
-            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500, display: 'block', mb: 0.5 }}>
+    <Card
+      sx={{
+        width: '100%',
+        height: '100%',
+        minWidth: 0,
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      <CardContent
+        sx={{
+          p: 2.25,
+          flex: 1,
+          display: 'flex',
+          alignItems: 'center',
+          '&:last-child': { pb: 2.25 },
+        }}
+      >
+        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1.5} sx={{ width: '100%', minWidth: 0 }}>
+          <Box sx={{ minWidth: 0, flex: 1 }}>
+            <Typography variant="caption" color="text.secondary" noWrap sx={{ fontWeight: 500, display: 'block', mb: 0.5 }}>
               {title}
             </Typography>
             {loading ? (
               <Skeleton variant="text" width={64} height={30} />
             ) : (
               <Typography
+                noWrap
                 sx={{
                   fontSize: '1.375rem',
                   fontWeight: 700,
@@ -33,7 +50,7 @@ function StatCard({
               </Typography>
             )}
             {subtitle && !loading && (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.35, fontSize: '0.72rem' }}>
+              <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', mt: 0.35, fontSize: '0.72rem' }}>
                 {subtitle}
               </Typography>
             )}

@@ -329,8 +329,8 @@ function AccessManagementPage() {
       )}
 
       {/* Compact Summary Cards */}
-      <Grid container spacing={2} sx={{ mb: 2.5 }}>
-        <Grid item xs={12} sm={4}>
+      <Grid container spacing={2} alignItems="stretch" sx={{ mb: 2.5 }}>
+        <Grid size={{ xs: 12, sm: 4 }} sx={{ display: 'flex', minWidth: 0 }}>
           <StatCard
             title="Total Shared Files"
             value={summary.totalSharedFiles}
@@ -339,7 +339,7 @@ function AccessManagementPage() {
             loading={loading}
           />
         </Grid>
-        <Grid item xs={12} sm={4}>
+        <Grid size={{ xs: 12, sm: 4 }} sx={{ display: 'flex', minWidth: 0 }}>
           <StatCard
             title="Total Shared Users"
             value={summary.totalSharedUsers}
@@ -348,7 +348,7 @@ function AccessManagementPage() {
             loading={loading}
           />
         </Grid>
-        <Grid item xs={12} sm={4}>
+        <Grid size={{ xs: 12, sm: 4 }} sx={{ display: 'flex', minWidth: 0 }}>
           <StatCard
             title="Active Permissions"
             value={summary.activePermissions}
@@ -759,13 +759,13 @@ function AccessManagementPage() {
                         </Stack>
 
                         {/* Aligned permission switches */}
-                        <Grid container spacing={1} sx={{ mt: 1 }}>
+                        <Grid container spacing={1} alignItems="stretch" sx={{ mt: 1 }}>
                           {[
                             { field: 'canRead', label: 'View', desc: 'Open preview' },
                             { field: 'canDownload', label: 'Download', desc: 'Save locally' },
                             { field: 'canWrite', label: 'Edit', desc: 'Update file' },
                           ].map((perm) => (
-                            <Grid item xs={4} key={perm.field}>
+                            <Grid size={{ xs: 4 }} key={perm.field} sx={{ minWidth: 0 }}>
                               <Stack
                                 direction="row"
                                 alignItems="center"

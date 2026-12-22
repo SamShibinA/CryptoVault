@@ -17,7 +17,7 @@ function Footer() {
     >
       <Container maxWidth="lg">
         <Grid container spacing={4}>
-          <Grid item xs={12} md={5}>
+          <Grid size={{ xs: 12, md: 5 }} sx={{ minWidth: 0 }}>
             <Logo size="small" />
             <Typography variant="body2" sx={{ mt: 1.5, color: '#64748B', maxWidth: 340, lineHeight: 1.65 }}>
               Secure cloud file storage and access management platform designed to protect your documents and keep
@@ -25,7 +25,7 @@ function Footer() {
             </Typography>
           </Grid>
 
-          <Grid item xs={6} sm={4} md={2}>
+          <Grid size={{ xs: 6, sm: 4, md: 2 }} sx={{ minWidth: 0 }}>
             <Typography variant="subtitle2" sx={{ color: '#101828', mb: 1.5 }}>
               Product
             </Typography>
@@ -42,7 +42,7 @@ function Footer() {
             </Stack>
           </Grid>
 
-          <Grid item xs={6} sm={4} md={2}>
+          <Grid size={{ xs: 6, sm: 4, md: 2 }} sx={{ minWidth: 0 }}>
             <Typography variant="subtitle2" sx={{ color: '#101828', mb: 1.5 }}>
               Account
             </Typography>
@@ -56,7 +56,7 @@ function Footer() {
             </Stack>
           </Grid>
 
-          <Grid item xs={12} sm={4} md={3}>
+          <Grid size={{ xs: 12, sm: 4, md: 3 }} sx={{ minWidth: 0 }}>
             <Typography variant="subtitle2" sx={{ color: '#101828', mb: 1.5 }}>
               Platform Promise
             </Typography>
