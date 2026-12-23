@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Box,
+  Button,
   Drawer,
   AppBar,
   Toolbar,
@@ -15,9 +16,11 @@ import {
   Avatar,
   Menu,
   MenuItem,
+  Popover,
   Badge,
   Tooltip,
   Stack,
+  CircularProgress,
   useMediaQuery,
   useTheme,
 } from '@mui/material';
@@ -64,21 +67,126 @@ function DashboardLayout({ children }) {
   const [profileAnchor, setProfileAnchor] = useState(null);
   const [notifAnchor, setNotifAnchor] = useState(null);
   const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notifError, setNotifError] = useState('');
+  const [markingAllRead, setMarkingAllRead] = useState(false);
+
+  const fetchSeqRef = useRef(0);
+  const pendingReadIdsRef = useRef(new Set());
+  const skipNextFetchRef = useRef(false);
+  const lastFetchedAtRef = useRef(0);
+
+  const fetchNotifications = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
+    try {
+      const res = await dashboardService.getNotifications();
+      if (seq !== fetchSeqRef.current) return;
+
+      const pendingIds = pendingReadIdsRef.current;
+      const incoming = (res.notifications || []).map((n) =>
+        pendingIds.has(String(n.id)) ? { ...n, isRead: true } : n
+      );
+      const serverUnread = Number.isFinite(res.unreadCount)
+        ? res.unreadCount
+        : incoming.filter((n) => !n.isRead).length;
+      const pendingUnreadOverlap = (res.notifications || []).filter(
+        (n) => !n.isRead && pendingIds.has(String(n.id))
+      ).length;
+
+      setNotifications(incoming);
+      setUnreadCount(Math.max(0, serverUnread - pendingUnreadOverlap));
+      setNotifError('');
+      lastFetchedAtRef.current = Date.now();
+    } catch {
+      if (seq !== fetchSeqRef.current) return;
+      setNotifError('Unable to load notifications.');
+    }
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    dashboardService
-      .getNotifications()
-      .then((res) => {
-        if (active) setNotifications(res.notifications || []);
-      })
-      .catch(() => {
-        if (active) setNotifications([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [location.pathname]);
+    if (skipNextFetchRef.current) {
+      skipNextFetchRef.current = false;
+      return;
+    }
+    fetchNotifications();
+  }, [location.pathname, fetchNotifications]);
+
+  const handleOpenNotifications = (event) => {
+    setNotifAnchor(event.currentTarget);
+    setNotifError('');
+    // Refresh quietly only if data is stale (> 30s) to avoid duplicate requests
+    if (Date.now() - lastFetchedAtRef.current > 30000) {
+      fetchNotifications();
+    }
+  };
+
+  const handleNotificationClick = async (notification) => {
+    const idKey = String(notification.id);
+    const wasUnread = !notification.isRead;
+
+    setNotifAnchor(null);
+
+    if (wasUnread && !pendingReadIdsRef.current.has(idKey)) {
+      pendingReadIdsRef.current.add(idKey);
+      setNotifications((prev) =>
+        prev.map((item) => (String(item.id) === idKey ? { ...item, isRead: true } : item))
+      );
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+
+      if (location.pathname !== '/dashboard/activity') {
+        skipNextFetchRef.current = true;
+      }
+
+      dashboardService
+        .markNotificationRead(notification.id)
+        .then((res) => {
+          pendingReadIdsRef.current.delete(idKey);
+          if (Number.isFinite(res?.unreadCount)) {
+            setUnreadCount(res.unreadCount);
+          }
+          setNotifError('');
+        })
+        .catch(() => {
+          pendingReadIdsRef.current.delete(idKey);
+          setNotifications((prev) =>
+            prev.map((item) => (String(item.id) === idKey ? { ...item, isRead: false } : item))
+          );
+          setUnreadCount((prev) => prev + 1);
+          setNotifError('Could not update notification status.');
+        });
+    }
+
+    if (location.pathname !== '/dashboard/activity') {
+      handleNavigate('/dashboard/activity');
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    if (markingAllRead || unreadCount === 0) return;
+
+    const previousNotifications = notifications;
+    const previousUnreadCount = unreadCount;
+
+    setMarkingAllRead(true);
+    setNotifError('');
+    fetchSeqRef.current += 1;
+    setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })));
+    setUnreadCount(0);
+
+    try {
+      const res = await dashboardService.markAllNotificationsRead();
+      if (Number.isFinite(res?.unreadCount)) {
+        setUnreadCount(res.unreadCount);
+      }
+      lastFetchedAtRef.current = Date.now();
+    } catch {
+      setNotifications(previousNotifications);
+      setUnreadCount(previousUnreadCount);
+      setNotifError('Failed to mark all notifications as read.');
+    } finally {
+      setMarkingAllRead(false);
+    }
+  };
 
   const drawerWidth = isMobile ? DRAWER_WIDTH : collapsed ? COLLAPSED_WIDTH : DRAWER_WIDTH;
 
@@ -286,7 +394,7 @@ function DashboardLayout({ children }) {
             <Tooltip title="Notifications">
               <IconButton
                 size="small"
-                onClick={(e) => setNotifAnchor(e.currentTarget)}
+                onClick={handleOpenNotifications}
                 sx={{
                   color: 'text.secondary',
                   border: '1px solid',
@@ -297,7 +405,7 @@ function DashboardLayout({ children }) {
                 }}
                 aria-label="notifications"
               >
-                <Badge badgeContent={notifications.length} color="primary" max={9}>
+                <Badge badgeContent={unreadCount} color="primary" max={99}>
                   <NotificationsOutlinedIcon sx={{ fontSize: 18 }} />
                 </Badge>
               </IconButton>
@@ -343,61 +451,291 @@ function DashboardLayout({ children }) {
         </Toolbar>
       </AppBar>
 
-      {/* Notifications Menu */}
-      <Menu
+      {/* Notifications Popover */}
+      <Popover
         anchorEl={notifAnchor}
         open={Boolean(notifAnchor)}
         onClose={() => setNotifAnchor(null)}
-        PaperProps={{ sx: { width: 320, mt: 1 } }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{
+          paper: {
+            sx: {
+              width: 340,
+              maxWidth: 'calc(100vw - 24px)',
+              maxHeight: 'min(440px, calc(100vh - 84px))',
+              mt: 1,
+              borderRadius: 2.5,
+              border: '1px solid',
+              borderColor: 'divider',
+              bgcolor: 'background.paper',
+              boxShadow:
+                theme.palette.mode === 'dark'
+                  ? '0 14px 36px rgba(0, 0, 0, 0.48)'
+                  : '0 10px 28px rgba(16, 24, 40, 0.12)',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+            },
+          },
+        }}
       >
-        <Box sx={{ px: 2, py: 1.25, borderBottom: '1px solid', borderColor: 'divider' }}>
-          <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-            Recent Notifications
-          </Typography>
+        {/* Fixed Header */}
+        <Box
+          sx={{
+            px: 2,
+            py: 1.25,
+            borderBottom: '1px solid',
+            borderColor: 'divider',
+            flexShrink: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 1,
+          }}
+        >
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600 }} noWrap>
+              Recent Notifications
+            </Typography>
+            {unreadCount > 0 && (
+              <Box
+                component="span"
+                sx={{
+                  px: 0.75,
+                  py: 0.15,
+                  borderRadius: 99,
+                  fontSize: '0.67rem',
+                  fontWeight: 600,
+                  lineHeight: 1.4,
+                  color: 'primary.main',
+                  bgcolor:
+                    theme.palette.mode === 'dark'
+                      ? 'rgba(107, 131, 242, 0.16)'
+                      : 'rgba(79, 107, 237, 0.1)',
+                  flexShrink: 0,
+                }}
+              >
+                {unreadCount} unread
+              </Box>
+            )}
+          </Stack>
+          <Button
+            size="small"
+            disabled={unreadCount === 0 || markingAllRead}
+            onClick={handleMarkAllRead}
+            sx={{
+              minHeight: 24,
+              px: 0.75,
+              py: 0.25,
+              fontSize: '0.72rem',
+              fontWeight: 600,
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+            }}
+          >
+            {markingAllRead ? (
+              <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                <CircularProgress size={11} color="inherit" />
+                <span>Marking...</span>
+              </Stack>
+            ) : (
+              'Mark all as read'
+            )}
+          </Button>
         </Box>
-        {notifications.length === 0 ? (
-          <Box sx={{ px: 2, py: 3, textAlign: 'center' }}>
-            <Typography variant="body2" color="text.secondary">
-              No notifications yet.
+
+        {notifError && (
+          <Box
+            sx={{
+              px: 2,
+              py: 0.75,
+              flexShrink: 0,
+              borderBottom: '1px solid',
+              borderColor: 'divider',
+              bgcolor:
+                theme.palette.mode === 'dark'
+                  ? 'rgba(248, 113, 113, 0.1)'
+                  : '#FEF2F2',
+            }}
+          >
+            <Typography variant="caption" color="error.main">
+              {notifError}
             </Typography>
           </Box>
-        ) : (
-          notifications.map((n) => (
-            <MenuItem
-              key={n.id}
-              onClick={() => {
-                setNotifAnchor(null);
-                handleNavigate('/dashboard/activity');
-              }}
-              sx={{ py: 1.1, px: 2, alignItems: 'flex-start', whiteSpace: 'normal', borderBottom: '1px solid', borderColor: 'divider' }}
-            >
-              <Stack direction="row" spacing={1} alignItems="flex-start">
-                <Box
-                  sx={{
-                    width: 7,
-                    height: 7,
-                    borderRadius: '50%',
-                    mt: 0.8,
-                    bgcolor: n.status === 'failure' ? 'error.main' : 'success.main',
-                    flexShrink: 0,
-                  }}
-                />
-                <Box>
-                  <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.8rem' }}>
-                    {sanitizeSecurityText(n.title)}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary" display="block">
-                    {sanitizeSecurityText(n.message)}
-                  </Typography>
-                  <Typography variant="caption" sx={{ color: 'primary.main', fontSize: '0.68rem' }}>
-                    {formatRelativeTime(n.createdAt)}
-                  </Typography>
-                </Box>
-              </Stack>
-            </MenuItem>
-          ))
         )}
-      </Menu>
+
+        {/* Scrollable Notification List */}
+        <Box
+          sx={{
+            flex: 1,
+            minHeight: 0,
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            overscrollBehavior: 'contain',
+            WebkitOverflowScrolling: 'touch',
+            scrollbarWidth: 'thin',
+            scrollbarColor:
+              theme.palette.mode === 'dark' ? '#334155 transparent' : '#CBD5E1 transparent',
+            '&::-webkit-scrollbar': {
+              width: 6,
+            },
+            '&::-webkit-scrollbar-track': {
+              background: 'transparent',
+            },
+            '&::-webkit-scrollbar-thumb': {
+              backgroundColor: theme.palette.mode === 'dark' ? '#334155' : '#CBD5E1',
+              borderRadius: 99,
+            },
+            '&::-webkit-scrollbar-thumb:hover': {
+              backgroundColor: theme.palette.mode === 'dark' ? '#475569' : '#94A3B8',
+            },
+          }}
+        >
+          {notifications.length === 0 ? (
+            <Box sx={{ px: 2, py: 3.5, textAlign: 'center' }}>
+              <Typography variant="body2" color="text.secondary">
+                No notifications yet.
+              </Typography>
+            </Box>
+          ) : (
+            notifications.map((n) => (
+              <Box
+                key={n.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => handleNotificationClick(n)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleNotificationClick(n);
+                  }
+                }}
+                sx={{
+                  px: 2,
+                  py: 1.15,
+                  cursor: 'pointer',
+                  borderBottom: '1px solid',
+                  borderColor: 'divider',
+                  bgcolor: n.isRead
+                    ? 'transparent'
+                    : theme.palette.mode === 'dark'
+                    ? 'rgba(107, 131, 242, 0.1)'
+                    : 'rgba(79, 107, 237, 0.05)',
+                  transition: 'background-color 0.14s ease',
+                  '&:last-of-type': {
+                    borderBottom: 0,
+                  },
+                  '&:hover': {
+                    bgcolor:
+                      theme.palette.mode === 'dark'
+                        ? 'rgba(148, 163, 184, 0.1)'
+                        : 'rgba(15, 23, 42, 0.04)',
+                  },
+                  '&:focus-visible': {
+                    outline: '2px solid',
+                    outlineColor: 'primary.main',
+                    outlineOffset: '-2px',
+                  },
+                }}
+              >
+                <Stack direction="row" spacing={1.1} sx={{ alignItems: 'flex-start', width: '100%' }}>
+                  <Box
+                    sx={{
+                      width: 7,
+                      height: 7,
+                      borderRadius: '50%',
+                      mt: 0.75,
+                      bgcolor: n.status === 'failure' ? 'error.main' : 'success.main',
+                      opacity: n.isRead ? 0.55 : 1,
+                      flexShrink: 0,
+                    }}
+                  />
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{ alignItems: 'center', justifyContent: 'space-between' }}
+                    >
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          fontWeight: n.isRead ? 500 : 600,
+                          fontSize: '0.8rem',
+                          color: n.isRead ? 'text.secondary' : 'text.primary',
+                          minWidth: 0,
+                        }}
+                        noWrap
+                      >
+                        {sanitizeSecurityText(n.title)}
+                      </Typography>
+                      {!n.isRead && (
+                        <Box
+                          component="span"
+                          aria-label="Unread"
+                          sx={{
+                            width: 6,
+                            height: 6,
+                            borderRadius: '50%',
+                            bgcolor: 'primary.main',
+                            flexShrink: 0,
+                          }}
+                        />
+                      )}
+                    </Stack>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      display="block"
+                      sx={{
+                        mt: 0.2,
+                        wordBreak: 'break-word',
+                        opacity: n.isRead ? 0.8 : 1,
+                      }}
+                    >
+                      {sanitizeSecurityText(n.message)}
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: n.isRead ? 'text.secondary' : 'primary.main',
+                        fontSize: '0.68rem',
+                        mt: 0.25,
+                        display: 'block',
+                      }}
+                    >
+                      {formatRelativeTime(n.createdAt)}
+                    </Typography>
+                  </Box>
+                </Stack>
+              </Box>
+            ))
+          )}
+        </Box>
+
+        {/* Fixed Footer */}
+        <Box
+          sx={{
+            px: 1.5,
+            py: 0.75,
+            borderTop: '1px solid',
+            borderColor: 'divider',
+            flexShrink: 0,
+          }}
+        >
+          <Button
+            fullWidth
+            size="small"
+            onClick={() => {
+              setNotifAnchor(null);
+              handleNavigate('/dashboard/activity');
+            }}
+            sx={{ minHeight: 30, fontSize: '0.78rem', fontWeight: 600 }}
+          >
+            View all activity
+          </Button>
+        </Box>
+      </Popover>
 
       {/* Profile Menu */}
       <Menu

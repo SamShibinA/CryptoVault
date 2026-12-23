@@ -16,6 +16,16 @@ export const dashboardService = {
   getNotifications() {
     return apiRequest('/dashboard/notifications');
   },
+  markNotificationRead(id) {
+    return apiRequest(`/dashboard/notifications/${encodeURIComponent(id)}/read`, {
+      method: 'PATCH',
+    });
+  },
+  markAllNotificationsRead() {
+    return apiRequest('/dashboard/notifications/read-all', {
+      method: 'PATCH',
+    });
+  },
 };
 
 export default dashboardService;

@@ -103,6 +103,14 @@ const userSchema = new mongoose.Schema(
       type: notificationPreferencesSchema,
       default: () => ({}),
     },
+    notificationsReadAt: {
+      type: Date,
+      default: null,
+    },
+    readNotificationIds: {
+      type: [mongoose.Schema.Types.ObjectId],
+      default: [],
+    },
     preferences: {
       type: appPreferencesSchema,
       default: () => ({}),
