@@ -1,9 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
-import { ThemeProvider, CssBaseline } from '@mui/material';
 import { GoogleOAuthProvider } from '@react-oauth/google';
-import theme from './theme/theme.js';
+import { ThemeModeProvider } from './context/ThemeModeContext.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
 import App from './App.jsx';
 
@@ -11,12 +10,11 @@ const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
 const appTree = (
   <BrowserRouter>
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
+    <ThemeModeProvider>
       <AuthProvider>
         <App />
       </AuthProvider>
-    </ThemeProvider>
+    </ThemeModeProvider>
   </BrowserRouter>
 );
 

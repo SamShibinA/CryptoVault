@@ -5,13 +5,25 @@ import {
   getStoredToken,
   setStoredToken,
 } from '../services/api.js';
+import { useThemeMode } from './ThemeModeContext.jsx';
 
 export const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
+  const { setThemeMode } = useThemeMode();
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(() => getStoredToken());
   const [loading, setLoading] = useState(true);
+
+  const syncUserTheme = useCallback(
+    (nextUser) => {
+      const mode = nextUser?.preferences?.themeMode;
+      if (mode === 'light' || mode === 'dark' || mode === 'system') {
+        setThemeMode(mode);
+      }
+    },
+    [setThemeMode]
+  );
 
   const loadUser = useCallback(async () => {
     const existingToken = getStoredToken();
@@ -26,6 +38,7 @@ export function AuthProvider({ children }) {
       const data = await authService.getCurrentUser();
       setUser(data.user);
       setToken(existingToken);
+      syncUserTheme(data.user);
     } catch {
       clearStoredToken();
       setUser(null);
@@ -33,7 +46,7 @@ export function AuthProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [syncUserTheme]);
 
   useEffect(() => {
     loadUser();
@@ -43,6 +56,7 @@ export function AuthProvider({ children }) {
     setStoredToken(newToken, rememberMe);
     setToken(newToken);
     setUser(newUser);
+    syncUserTheme(newUser);
   };
 
   const login = async ({ email, password, rememberMe }) => {
@@ -69,6 +83,23 @@ export function AuthProvider({ children }) {
     return data;
   };
 
+  const updateUser = useCallback(
+    (partialOrFullUser) => {
+      setUser((prev) => {
+        const next = { ...(prev || {}), ...partialOrFullUser };
+        syncUserTheme(next);
+        return next;
+      });
+    },
+    [syncUserTheme]
+  );
+
+  const replaceSessionToken = useCallback((newToken) => {
+    const keepInLocal = Boolean(localStorage.getItem('cryptovault_token'));
+    setStoredToken(newToken, keepInLocal);
+    setToken(newToken);
+  }, []);
+
   const logout = () => {
     clearStoredToken();
     setToken(null);
@@ -86,6 +117,8 @@ export function AuthProvider({ children }) {
         register,
         loginWithGoogle,
         logout,
+        updateUser,
+        replaceSessionToken,
         refreshUser: loadUser,
       }}
     >
@@ -93,4 +126,3 @@ export function AuthProvider({ children }) {
     </AuthContext.Provider>
   );
 }
-

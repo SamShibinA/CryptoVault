@@ -1,55 +1,58 @@
 import { createTheme } from '@mui/material/styles';
 
-const theme = createTheme({
-  palette: {
-    mode: 'light',
-    primary: {
-      main: '#4F6BED',
-      light: '#748BF1',
-      dark: '#3D56D4',
-      contrastText: '#FFFFFF',
+export function createAppTheme(mode = 'light') {
+  const isDark = mode === 'dark';
+
+  const baseTheme = createTheme({
+    palette: {
+      mode: isDark ? 'dark' : 'light',
+      primary: {
+        main: isDark ? '#6B83F2' : '#4F6BED',
+        light: '#8EA1F5',
+        dark: '#3D56D4',
+        contrastText: '#FFFFFF',
+      },
+      secondary: {
+        main: isDark ? '#E2E8F0' : '#101828',
+        light: '#344054',
+        dark: '#0A0F1A',
+        contrastText: isDark ? '#0F172A' : '#FFFFFF',
+      },
+      success: {
+        main: '#059669',
+        light: '#34D399',
+        dark: '#047857',
+      },
+      warning: {
+        main: '#D97706',
+        light: '#FBBF24',
+        dark: '#B45309',
+      },
+      error: {
+        main: '#DC2626',
+        light: '#F87171',
+        dark: '#B91C1C',
+      },
+      info: {
+        main: '#0284C7',
+        light: '#38BDF8',
+        dark: '#0369A1',
+      },
+      background: {
+        default: isDark ? '#0B1220' : '#F8FAFC',
+        paper: isDark ? '#111A2C' : '#FFFFFF',
+      },
+      text: {
+        primary: isDark ? '#E2E8F0' : '#1E293B',
+        secondary: isDark ? '#94A3B8' : '#64748B',
+      },
+      navy: {
+        main: '#101828',
+        surface: '#162033',
+        border: '#243047',
+      },
+      divider: isDark ? '#243047' : '#E5E7EB',
     },
-    secondary: {
-      main: '#101828',
-      light: '#344054',
-      dark: '#0A0F1A',
-      contrastText: '#FFFFFF',
-    },
-    success: {
-      main: '#059669',
-      light: '#34D399',
-      dark: '#047857',
-    },
-    warning: {
-      main: '#D97706',
-      light: '#FBBF24',
-      dark: '#B45309',
-    },
-    error: {
-      main: '#DC2626',
-      light: '#F87171',
-      dark: '#B91C1C',
-    },
-    info: {
-      main: '#0284C7',
-      light: '#38BDF8',
-      dark: '#0369A1',
-    },
-    background: {
-      default: '#F8FAFC',
-      paper: '#FFFFFF',
-    },
-    text: {
-      primary: '#1E293B',
-      secondary: '#64748B',
-    },
-    navy: {
-      main: '#101828',
-      surface: '#162033',
-      border: '#243047',
-    },
-    divider: '#E5E7EB',
-  },
   typography: {
     fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
     fontFamilyMonospace: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
@@ -463,6 +466,144 @@ const theme = createTheme({
       },
     },
   },
-});
+  });
+
+  if (!isDark) {
+    return baseTheme;
+  }
+
+  return createTheme(baseTheme, {
+    typography: {
+      h1: { color: '#F8FAFC' },
+      h2: { color: '#F8FAFC' },
+      h3: { color: '#F8FAFC' },
+      h4: { color: '#F8FAFC' },
+      h5: { color: '#F8FAFC' },
+      h6: { color: '#F8FAFC' },
+      subtitle1: { color: '#F1F5F9' },
+    },
+    components: {
+      MuiCssBaseline: {
+        styleOverrides: {
+          body: { backgroundColor: '#0B1220', color: '#E2E8F0' },
+        },
+      },
+      MuiCard: {
+        styleOverrides: {
+          root: { borderColor: '#243047', backgroundColor: '#111A2C' },
+        },
+      },
+      MuiPaper: {
+        styleOverrides: {
+          outlined: { borderColor: '#243047' },
+        },
+      },
+      MuiOutlinedInput: {
+        styleOverrides: {
+          root: {
+            backgroundColor: '#0F172A',
+            '& .MuiOutlinedInput-notchedOutline': { borderColor: '#334155' },
+          },
+        },
+      },
+      MuiTableHead: {
+        styleOverrides: {
+          root: {
+            '& .MuiTableCell-head': {
+              backgroundColor: '#0F172A',
+              color: '#94A3B8',
+              borderBottom: '1px solid #243047',
+            },
+          },
+        },
+      },
+      MuiTableCell: {
+        styleOverrides: {
+          root: {
+            borderBottom: '1px solid #1E293B',
+            color: '#E2E8F0',
+          },
+        },
+      },
+      MuiTableRow: {
+        styleOverrides: {
+          root: {
+            '&.MuiTableRow-hover:hover': { backgroundColor: 'rgba(148, 163, 184, 0.08)' },
+          },
+        },
+      },
+      MuiDialog: {
+        styleOverrides: {
+          paper: { borderColor: '#243047', backgroundColor: '#111A2C' },
+        },
+      },
+      MuiDialogTitle: {
+        styleOverrides: {
+          root: { color: '#F8FAFC', borderColor: '#243047' },
+        },
+      },
+      MuiButton: {
+        styleOverrides: {
+          outlined: {
+            borderColor: '#334155',
+            color: '#E2E8F0',
+            '&:hover': { borderColor: '#475569', backgroundColor: 'rgba(148, 163, 184, 0.08)' },
+          },
+        },
+      },
+      MuiMenu: {
+        styleOverrides: {
+          paper: {
+            backgroundColor: '#111A2C',
+            borderColor: '#243047',
+            backgroundImage: 'none',
+          },
+        },
+      },
+      MuiAlert: {
+        styleOverrides: {
+          standardInfo: {
+            backgroundColor: 'rgba(56, 189, 248, 0.12)',
+            color: '#BAE6FD',
+            borderColor: 'rgba(56, 189, 248, 0.3)',
+          },
+          standardSuccess: {
+            backgroundColor: 'rgba(52, 211, 153, 0.12)',
+            color: '#A7F3D0',
+            borderColor: 'rgba(52, 211, 153, 0.3)',
+          },
+          standardWarning: {
+            backgroundColor: 'rgba(251, 191, 36, 0.12)',
+            color: '#FDE68A',
+            borderColor: 'rgba(251, 191, 36, 0.3)',
+          },
+          standardError: {
+            backgroundColor: 'rgba(248, 113, 113, 0.12)',
+            color: '#FECACA',
+            borderColor: 'rgba(248, 113, 113, 0.3)',
+          },
+        },
+      },
+      MuiToggleButton: {
+        styleOverrides: {
+          root: {
+            color: '#CBD5E1',
+            borderColor: '#334155',
+          },
+        },
+      },
+      MuiTabs: {
+        styleOverrides: {
+          root: {
+            '& .MuiTab-root': { color: '#94A3B8' },
+            '& .MuiTab-root.Mui-selected': { color: '#8EA1F5' },
+          },
+        },
+      },
+    },
+  });
+}
+
+const theme = createAppTheme('light');
 
 export default theme;

@@ -8,6 +8,7 @@ import dashboardRoutes from './routes/dashboardRoutes.js';
 import fileRoutes from './routes/fileRoutes.js';
 import accessRoutes from './routes/accessRoutes.js';
 import auditRoutes from './routes/auditRoutes.js';
+import settingsRoutes from './routes/settingsRoutes.js';
 
 const app = express();
 
@@ -137,6 +138,7 @@ app.use('/api/dashboard', ensureDbConnected, dashboardRoutes);
 app.use('/api/files', ensureDbConnected, fileRoutes);
 app.use('/api/access', ensureDbConnected, accessRoutes);
 app.use('/api/audit', ensureDbConnected, auditRoutes);
+app.use('/api/settings', ensureDbConnected, settingsRoutes);
 
 // 404 handler
 app.use((req, res) => {

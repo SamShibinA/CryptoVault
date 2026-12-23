@@ -37,6 +37,7 @@ import ViewerToolbar, {
   VIEWER_ZOOM_STEPS,
 } from './ViewerToolbar.jsx';
 import { formatBytes } from '../../utils/formatters.js';
+import useAuth from '../../hooks/useAuth.js';
 
 const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png']);
 const TEXT_EXTENSIONS = new Set(['txt', 'csv']);
@@ -107,6 +108,13 @@ const INITIAL_SHEET_META = { activeIndex: 0, count: 0, totalRows: 0, totalCols: 
  * toolbar, and content area across PDF, Word, Excel, image, text, and fallback previews.
  */
 function FileViewerDialog({ open, file, onClose, onEdited, onEditDocx, onEditExcel }) {
+  const { user } = useAuth();
+  const preferredZoom = (() => {
+    const z = Number(user?.preferences?.defaultViewerZoom);
+    return Number.isFinite(z) && z >= VIEWER_MIN_ZOOM && z <= VIEWER_MAX_ZOOM
+      ? Math.round(z)
+      : VIEWER_DEFAULT_ZOOM;
+  })();
   const contentRef = useRef(null);
 
   // Retain the last valid file during the dialog exit transition so nothing flashes or unmounts abruptly
@@ -181,7 +189,7 @@ function FileViewerDialog({ open, file, onClose, onEdited, onEditDocx, onEditExc
         currentFile.userPermission === 'write');
 
   const resetToolbarState = useCallback(() => {
-    setZoomPercent(VIEWER_DEFAULT_ZOOM);
+    setZoomPercent(preferredZoom);
     setZoomMode('custom');
     setFitRequest(null);
     setNavRequest(null);
@@ -190,7 +198,7 @@ function FileViewerDialog({ open, file, onClose, onEdited, onEditDocx, onEditExc
     setActiveSheetIdx(0);
     setDocxReady(false);
     setImageSize(null);
-  }, []);
+  }, [preferredZoom]);
 
   const clearPreviewData = useCallback(() => {
     setError('');

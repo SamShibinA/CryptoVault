@@ -1,6 +1,55 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 
+const notificationPreferencesSchema = new mongoose.Schema(
+  {
+    fileSharedWithMe: { type: Boolean, default: true },
+    sharedFileAccessed: { type: Boolean, default: true },
+    fileDownloaded: { type: Boolean, default: true },
+    permissionChanged: { type: Boolean, default: true },
+    securityAlerts: { type: Boolean, default: true },
+    accountActivity: { type: Boolean, default: true },
+    emailNotifications: { type: Boolean, default: false },
+  },
+  { _id: false }
+);
+
+const appPreferencesSchema = new mongoose.Schema(
+  {
+    themeMode: {
+      type: String,
+      enum: ['light', 'dark', 'system'],
+      default: 'light',
+    },
+    defaultFileView: {
+      type: String,
+      enum: ['list', 'grid'],
+      default: 'list',
+    },
+    defaultSortBy: {
+      type: String,
+      enum: ['name', 'date', 'size'],
+      default: 'date',
+    },
+    defaultSortOrder: {
+      type: String,
+      enum: ['asc', 'desc'],
+      default: 'desc',
+    },
+    confirmBeforeDelete: {
+      type: Boolean,
+      default: true,
+    },
+    defaultViewerZoom: {
+      type: Number,
+      min: 25,
+      max: 400,
+      default: 100,
+    },
+  },
+  { _id: false }
+);
+
 const userSchema = new mongoose.Schema(
   {
     fullName: {
@@ -46,6 +95,18 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
+    notificationPreferences: {
+      type: notificationPreferencesSchema,
+      default: () => ({}),
+    },
+    preferences: {
+      type: appPreferencesSchema,
+      default: () => ({}),
+    },
     resetPasswordToken: {
       type: String,
       select: false,
@@ -77,6 +138,9 @@ userSchema.methods.comparePassword = async function comparePassword(candidatePas
 };
 
 userSchema.methods.toSafeObject = function toSafeObject() {
+  const notif = this.notificationPreferences || {};
+  const prefs = this.preferences || {};
+
   return {
     id: this._id,
     fullName: this.fullName,
@@ -85,10 +149,26 @@ userSchema.methods.toSafeObject = function toSafeObject() {
     avatar: this.avatar,
     role: this.role,
     createdAt: this.createdAt,
+    notificationPreferences: {
+      fileSharedWithMe: notif.fileSharedWithMe ?? true,
+      sharedFileAccessed: notif.sharedFileAccessed ?? true,
+      fileDownloaded: notif.fileDownloaded ?? true,
+      permissionChanged: notif.permissionChanged ?? true,
+      securityAlerts: notif.securityAlerts ?? true,
+      accountActivity: notif.accountActivity ?? true,
+      emailNotifications: notif.emailNotifications ?? false,
+    },
+    preferences: {
+      themeMode: prefs.themeMode || 'light',
+      defaultFileView: prefs.defaultFileView || 'list',
+      defaultSortBy: prefs.defaultSortBy || 'date',
+      defaultSortOrder: prefs.defaultSortOrder || 'desc',
+      confirmBeforeDelete: prefs.confirmBeforeDelete ?? true,
+      defaultViewerZoom: Number.isFinite(prefs.defaultViewerZoom) ? prefs.defaultViewerZoom : 100,
+    },
   };
 };
 
 const User = mongoose.model('User', userSchema);
 
 export default User;
-

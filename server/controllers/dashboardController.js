@@ -156,9 +156,38 @@ export const getActivityLogs = async (req, res, next) => {
 export const getNotifications = async (req, res, next) => {
   try {
     const auditScope = buildAuditScope(req.user);
-    const logs = await AuditLog.find(auditScope)
+    const prefs = req.user.notificationPreferences || {};
+
+    const allowedActions = [];
+    const allowedCategories = [];
+
+    if (prefs.fileSharedWithMe !== false) allowedActions.push('File shared');
+    if (prefs.sharedFileAccessed !== false) {
+      allowedActions.push(
+        'File view',
+        'Document opened for editing',
+        'Spreadsheet opened for editing'
+      );
+    }
+    if (prefs.fileDownloaded !== false) allowedActions.push('File download');
+    if (prefs.permissionChanged !== false) {
+      allowedActions.push('Permission updated', 'Access revoked');
+    }
+    if (prefs.securityAlerts !== false) allowedCategories.push('security');
+    if (prefs.accountActivity !== false) allowedCategories.push('auth');
+
+    const prefConditions = [];
+    if (allowedActions.length > 0) prefConditions.push({ action: { $in: allowedActions } });
+    if (allowedCategories.length > 0) prefConditions.push({ category: { $in: allowedCategories } });
+
+    if (prefConditions.length === 0) {
+      return res.status(200).json({ status: 'success', notifications: [] });
+    }
+
+    const query = { $and: [auditScope, { $or: prefConditions }] };
+    const logs = await AuditLog.find(query)
       .sort({ timestamp: -1, _id: -1 })
-      .limit(5)
+      .limit(8)
       .select('action category status description timestamp');
 
     return res.status(200).json({

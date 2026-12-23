@@ -12,6 +12,8 @@ import {
 } from '../utils/validators.js';
 import { verifyGoogleIdToken } from '../services/googleAuthService.js';
 import { recordAuditLog } from '../services/auditLogService.js';
+import { createUserSession } from '../services/sessionService.js';
+import UserSession from '../models/UserSession.js';
 
 export const register = async (req, res, next) => {
   try {
@@ -45,7 +47,8 @@ export const register = async (req, res, next) => {
       termsAccepted: Boolean(termsAccepted),
     });
 
-    const token = generateAccessToken(user, false);
+    const sessionId = await createUserSession(user, req, false);
+    const token = generateAccessToken(user, false, sessionId);
 
     await recordAuditLog({
       userId: user._id,
@@ -142,7 +145,8 @@ export const login = async (req, res, next) => {
       });
     }
 
-    const token = generateAccessToken(user, Boolean(rememberMe));
+    const sessionId = await createUserSession(user, req, Boolean(rememberMe));
+    const token = generateAccessToken(user, Boolean(rememberMe), sessionId);
 
     await recordAuditLog({
       userId: user._id,
@@ -200,7 +204,8 @@ export const googleAuth = async (req, res, next) => {
       });
     }
 
-    const token = generateAccessToken(user, true);
+    const sessionId = await createUserSession(user, req, true);
+    const token = generateAccessToken(user, true, sessionId);
 
     await recordAuditLog({
       userId: user._id,
@@ -320,9 +325,15 @@ export const resetPassword = async (req, res, next) => {
     }
 
     user.password = password;
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
     user.resetPasswordToken = undefined;
     user.resetPasswordExpires = undefined;
     await user.save();
+
+    await UserSession.updateMany(
+      { user: user._id, revokedAt: null },
+      { $set: { revokedAt: new Date() } }
+    );
 
     await recordAuditLog({
       userId: user._id,

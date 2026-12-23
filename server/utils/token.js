@@ -9,20 +9,37 @@ const getJwtSecret = () => {
   return secret;
 };
 
-export const generateAccessToken = (user, rememberMe = false) => {
+export const getTokenExpiryMs = (rememberMe = false) => {
+  const raw = rememberMe
+    ? process.env.JWT_REMEMBER_EXPIRES_IN || '30d'
+    : process.env.JWT_EXPIRES_IN || '1d';
+  const match = String(raw).trim().match(/^(\d+)([smhd])$/i);
+  if (!match) {
+    return rememberMe ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+  }
+  const value = Number(match[1]);
+  const unit = match[2].toLowerCase();
+  const mult =
+    unit === 's' ? 1000 : unit === 'm' ? 60 * 1000 : unit === 'h' ? 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+  return value * mult;
+};
+
+export const generateAccessToken = (user, rememberMe = false, sessionId = null) => {
   const expiresIn = rememberMe
     ? process.env.JWT_REMEMBER_EXPIRES_IN || '30d'
     : process.env.JWT_EXPIRES_IN || '1d';
 
-  return jwt.sign(
-    {
-      sub: user._id.toString(),
-      email: user.email,
-      role: user.role,
-    },
-    getJwtSecret(),
-    { expiresIn }
-  );
+  const payload = {
+    sub: user._id.toString(),
+    email: user.email,
+    role: user.role,
+    tv: user.tokenVersion || 0,
+  };
+  if (sessionId) {
+    payload.sid = sessionId;
+  }
+
+  return jwt.sign(payload, getJwtSecret(), { expiresIn });
 };
 
 export const verifyAccessToken = (token) => {
@@ -40,4 +57,3 @@ export const createPasswordResetToken = () => {
 export const hashResetToken = (rawToken) => {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
 };
-

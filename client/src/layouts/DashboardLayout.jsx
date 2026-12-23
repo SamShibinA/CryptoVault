@@ -261,10 +261,11 @@ function DashboardLayout({ children }) {
         sx={{
           width: { md: `calc(100% - ${drawerWidth}px)` },
           ml: { md: `${drawerWidth}px` },
-          bgcolor: '#FFFFFF',
-          color: '#1E293B',
-          borderBottom: '1px solid #E5E7EB',
-          transition: theme.transitions.create(['width', 'margin'], {
+          bgcolor: 'background.paper',
+          color: 'text.primary',
+          borderBottom: '1px solid',
+          borderColor: 'divider',
+          transition: theme.transitions.create(['width', 'margin', 'background-color'], {
             duration: theme.transitions.duration.shorter,
           }),
         }}
@@ -272,11 +273,11 @@ function DashboardLayout({ children }) {
         <Toolbar sx={{ minHeight: '56px !important', justifyContent: 'space-between', px: { xs: 2, sm: 3 } }}>
           <Stack direction="row" spacing={1.25} alignItems="center">
             {isMobile && (
-              <IconButton edge="start" size="small" onClick={() => setMobileOpen(true)} aria-label="open menu">
+              <IconButton edge="start" size="small" onClick={() => setMobileOpen(true)} aria-label="open menu" sx={{ color: 'text.primary' }}>
                 <MenuIcon fontSize="small" />
               </IconButton>
             )}
-            <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#101828' }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 600, color: 'text.primary' }}>
               {activeItem.label}
             </Typography>
           </Stack>
@@ -286,7 +287,14 @@ function DashboardLayout({ children }) {
               <IconButton
                 size="small"
                 onClick={(e) => setNotifAnchor(e.currentTarget)}
-                sx={{ color: '#64748B', border: '1px solid #E5E7EB', borderRadius: 1.5, p: 0.75 }}
+                sx={{
+                  color: 'text.secondary',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  borderRadius: 1.5,
+                  p: 0.75,
+                  '&:hover': { bgcolor: 'action.hover', color: 'text.primary' },
+                }}
                 aria-label="notifications"
               >
                 <Badge badgeContent={notifications.length} color="primary" max={9}>
@@ -306,20 +314,27 @@ function DashboardLayout({ children }) {
                 pr: { xs: 0.5, sm: 1.25 },
                 py: 0.35,
                 borderRadius: 99,
-                border: '1px solid #E5E7EB',
-                '&:hover': { bgcolor: '#F8FAFC' },
+                border: '1px solid',
+                borderColor: 'divider',
+                '&:hover': { bgcolor: 'action.hover' },
               }}
             >
               <Avatar
                 src={user?.avatar || undefined}
                 alt={user?.fullName}
-                sx={{ width: 26, height: 26, bgcolor: '#101828', fontSize: '0.72rem', fontWeight: 600 }}
+                sx={{
+                  width: 26,
+                  height: 26,
+                  bgcolor: theme.palette.mode === 'dark' ? 'primary.main' : '#101828',
+                  fontSize: '0.72rem',
+                  fontWeight: 600,
+                }}
               >
                 {user?.fullName?.[0]?.toUpperCase() || 'U'}
               </Avatar>
               <Typography
                 variant="caption"
-                sx={{ display: { xs: 'none', sm: 'block' }, fontWeight: 600, color: '#1E293B' }}
+                sx={{ display: { xs: 'none', sm: 'block' }, fontWeight: 600, color: 'text.primary' }}
               >
                 {user?.fullName || 'User'}
               </Typography>
@@ -335,7 +350,7 @@ function DashboardLayout({ children }) {
         onClose={() => setNotifAnchor(null)}
         PaperProps={{ sx: { width: 320, mt: 1 } }}
       >
-        <Box sx={{ px: 2, py: 1.25, borderBottom: '1px solid #E5E7EB' }}>
+        <Box sx={{ px: 2, py: 1.25, borderBottom: '1px solid', borderColor: 'divider' }}>
           <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
             Recent Notifications
           </Typography>
@@ -354,7 +369,7 @@ function DashboardLayout({ children }) {
                 setNotifAnchor(null);
                 handleNavigate('/dashboard/activity');
               }}
-              sx={{ py: 1.1, px: 2, alignItems: 'flex-start', whiteSpace: 'normal', borderBottom: '1px solid #F1F5F9' }}
+              sx={{ py: 1.1, px: 2, alignItems: 'flex-start', whiteSpace: 'normal', borderBottom: '1px solid', borderColor: 'divider' }}
             >
               <Stack direction="row" spacing={1} alignItems="flex-start">
                 <Box
@@ -440,6 +455,7 @@ function DashboardLayout({ children }) {
               sx: {
                 width: drawerWidth,
                 border: 'none',
+                borderRight: theme.palette.mode === 'dark' ? '1px solid #243047' : 'none',
                 overflowX: 'hidden',
                 transition: theme.transitions.create('width', {
                   duration: theme.transitions.duration.shorter,
