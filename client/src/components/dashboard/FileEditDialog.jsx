@@ -413,7 +413,8 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
           justifyContent: 'space-between',
           alignItems: 'center',
           gap: 2,
-          borderBottom: '1px solid #E5E7EB',
+          borderBottom: '1px solid',
+          borderColor: 'divider',
           flexShrink: 0,
         }}
       >
@@ -473,7 +474,7 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
                 setError('');
               }
             }}
-            sx={{ mb: 2, borderBottom: '1px solid #E5E7EB', flexShrink: 0 }}
+            sx={{ mb: 2, borderBottom: '1px solid', borderColor: 'divider', flexShrink: 0 }}
           >
             <Tab value="inline" label={isDocx ? 'Word Editor' : isExcel ? 'Spreadsheet Editor' : 'Text Editor'} />
             <Tab value="replace" label="Upload & Replace" />
@@ -568,15 +569,23 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
                 if (!isBusy) validateAndPickReplacement(e.dataTransfer?.files?.[0]);
               }}
               onClick={() => !isBusy && fileInputRef.current?.click()}
-              sx={{
+              sx={(theme) => ({
                 border: '1.5px dashed',
-                borderColor: dragActive ? '#4F6BED' : '#CBD5E1',
-                bgcolor: dragActive ? 'rgba(79,107,237,0.05)' : '#F8FAFC',
+                borderColor: dragActive
+                  ? 'primary.main'
+                  : theme.palette.mode === 'dark'
+                  ? '#334155'
+                  : '#CBD5E1',
+                bgcolor: dragActive
+                  ? 'rgba(79,107,237,0.08)'
+                  : theme.palette.mode === 'dark'
+                  ? '#0F172A'
+                  : '#F8FAFC',
                 borderRadius: 2,
                 p: 3,
                 textAlign: 'center',
                 cursor: isBusy ? 'default' : 'pointer',
-              }}
+              })}
             >
               <input
                 ref={fileInputRef}
@@ -599,7 +608,7 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
                 }}
               />
               <CloudUploadOutlinedIcon sx={{ fontSize: 30, color: '#4F6BED', mb: 0.75 }} />
-              <Typography variant="subtitle2" sx={{ color: '#101828' }}>
+              <Typography variant="subtitle2" sx={{ color: 'text.primary' }}>
                 Drop updated .{(fileExt || 'file').toUpperCase()} file here
               </Typography>
               <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.4 }}>

@@ -1099,7 +1099,7 @@ const DocxRichEditor = forwardRef(function DocxRichEditor(
 
       {/* Hyperlink Dialog */}
       <Dialog open={linkDialogOpen} onClose={() => setLinkDialogOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ borderBottom: '1px solid #E5E7EB' }}>Insert Hyperlink</DialogTitle>
+        <DialogTitle sx={{ borderBottom: '1px solid', borderColor: 'divider' }}>Insert Hyperlink</DialogTitle>
         <DialogContent sx={{ pt: '16px !important' }}>
           <TextField
             autoFocus

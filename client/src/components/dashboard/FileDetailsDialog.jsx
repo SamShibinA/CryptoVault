@@ -49,7 +49,7 @@ function FileDetailsDialog({ open, file, loading = false, error = '', onClose, o
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #E5E7EB' }}>
+      <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid', borderColor: 'divider' }}>
         File Details
         <IconButton size="small" onClick={onClose} aria-label="close">
           <CloseIcon fontSize="small" />
@@ -68,7 +68,7 @@ function FileDetailsDialog({ open, file, loading = false, error = '', onClose, o
             <Stack direction="row" spacing={1.5} alignItems="center">
               <FileTypeBadge extension={file.fileExtension} fileName={file.originalName} size={40} />
               <Box sx={{ minWidth: 0 }}>
-                <Typography variant="subtitle2" sx={{ color: '#101828', wordBreak: 'break-word' }}>
+                <Typography variant="subtitle2" sx={{ color: 'text.primary', wordBreak: 'break-word' }}>
                   {file.originalName}
                 </Typography>
                 <Stack direction="row" spacing={0.75} sx={{ mt: 0.5 }}>
@@ -105,7 +105,7 @@ function FileDetailsDialog({ open, file, loading = false, error = '', onClose, o
         ) : null}
       </DialogContent>
 
-      <DialogActions sx={{ borderTop: '1px solid #E5E7EB', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+      <DialogActions sx={{ borderTop: '1px solid', borderColor: 'divider', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
         {file && onDelete ? (
           <Button size="small" color="error" startIcon={<DeleteOutlineOutlinedIcon sx={{ fontSize: 16 }} />} onClick={() => onDelete(file)}>
             Delete

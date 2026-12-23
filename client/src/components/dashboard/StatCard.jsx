@@ -41,7 +41,7 @@ function StatCard({
                 sx={{
                   fontSize: '1.375rem',
                   fontWeight: 700,
-                  color: '#101828',
+                  color: 'text.primary',
                   lineHeight: 1.2,
                   letterSpacing: '-0.02em',
                 }}

@@ -486,6 +486,10 @@ export function createAppTheme(mode = 'light') {
       MuiCssBaseline: {
         styleOverrides: {
           body: { backgroundColor: '#0B1220', color: '#E2E8F0' },
+          '::selection': {
+            backgroundColor: 'rgba(107, 131, 242, 0.32)',
+            color: '#F8FAFC',
+          },
         },
       },
       MuiCard: {
@@ -502,6 +506,7 @@ export function createAppTheme(mode = 'light') {
         styleOverrides: {
           root: {
             backgroundColor: '#0F172A',
+            color: '#E2E8F0',
             '& .MuiOutlinedInput-notchedOutline': { borderColor: '#334155' },
           },
         },

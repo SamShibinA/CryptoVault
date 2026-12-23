@@ -1,5 +1,5 @@
 import React from 'react';
-import { Card, CardContent, Typography, Box, Stack, Skeleton, Divider } from '@mui/material';
+import { Card, CardContent, Typography, Box, Stack, Skeleton, Divider, useTheme } from '@mui/material';
 import { formatBytes } from '../../utils/formatters.js';
 
 function StorageCard({
@@ -9,6 +9,7 @@ function StorageCard({
   totalCount = 0,
   loading = false,
 }) {
+  const theme = useTheme();
   const safeQuota = quotaBytes > 0 ? quotaBytes : 1;
   const percentUsed = Math.min((usedBytes / safeQuota) * 100, 100);
   const remainingBytes = Math.max(quotaBytes - usedBytes, 0);
@@ -36,7 +37,7 @@ function StorageCard({
           <>
             <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', my: 1, position: 'relative' }}>
               <svg width="116" height="116" viewBox="0 0 116 116">
-                <circle cx="58" cy="58" r={radius} fill="none" stroke="#E5E7EB" strokeWidth="9" />
+                <circle cx="58" cy="58" r={radius} fill="none" stroke={theme.palette.divider} strokeWidth="9" />
                 <circle
                   cx="58"
                   cy="58"
@@ -52,7 +53,7 @@ function StorageCard({
                 />
               </svg>
               <Box sx={{ position: 'absolute', textAlign: 'center' }}>
-                <Typography sx={{ fontSize: '0.98rem', fontWeight: 700, color: '#101828', lineHeight: 1.1 }}>
+                <Typography sx={{ fontSize: '0.98rem', fontWeight: 700, color: 'text.primary', lineHeight: 1.1 }}>
                   {formatBytes(usedBytes)}
                 </Typography>
                 <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.68rem' }}>

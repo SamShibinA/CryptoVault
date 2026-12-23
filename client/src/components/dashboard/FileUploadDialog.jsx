@@ -111,7 +111,7 @@ function FileUploadDialog({ open, onClose, onUploaded }) {
 
   return (
     <Dialog open={open} onClose={handleClose} maxWidth="xs" fullWidth>
-      <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #E5E7EB' }}>
+      <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid', borderColor: 'divider' }}>
         Upload File
         <IconButton size="small" onClick={handleClose} disabled={isBusy} aria-label="close">
           <CloseIcon fontSize="small" />
@@ -140,17 +140,25 @@ function FileUploadDialog({ open, onClose, onUploaded }) {
           onDragLeave={() => setDragActive(false)}
           onDrop={handleDrop}
           onClick={() => !isBusy && inputRef.current?.click()}
-          sx={{
+          sx={(theme) => ({
             border: '1.5px dashed',
-            borderColor: dragActive ? '#4F6BED' : '#CBD5E1',
-            bgcolor: dragActive ? 'rgba(79, 107, 237, 0.05)' : '#F8FAFC',
+            borderColor: dragActive
+              ? 'primary.main'
+              : theme.palette.mode === 'dark'
+              ? '#334155'
+              : '#CBD5E1',
+            bgcolor: dragActive
+              ? 'rgba(79, 107, 237, 0.08)'
+              : theme.palette.mode === 'dark'
+              ? '#0F172A'
+              : '#F8FAFC',
             borderRadius: 2,
             p: 3,
             textAlign: 'center',
             cursor: isBusy ? 'default' : 'pointer',
             transition: 'all 0.15s ease',
-            '&:hover': !isBusy ? { borderColor: '#4F6BED', bgcolor: 'rgba(79, 107, 237, 0.03)' } : undefined,
-          }}
+            '&:hover': !isBusy ? { borderColor: 'primary.main', bgcolor: 'rgba(79, 107, 237, 0.06)' } : undefined,
+          })}
         >
           <input
             ref={inputRef}
@@ -177,7 +185,7 @@ function FileUploadDialog({ open, onClose, onUploaded }) {
           >
             <CloudUploadOutlinedIcon sx={{ fontSize: 22 }} />
           </Box>
-          <Typography variant="subtitle2" sx={{ color: '#101828' }}>
+          <Typography variant="subtitle2" sx={{ color: 'text.primary' }}>
             Drop a file here or click to browse
           </Typography>
           <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.4 }}>
@@ -257,7 +265,7 @@ function FileUploadDialog({ open, onClose, onUploaded }) {
         )}
       </DialogContent>
 
-      <DialogActions sx={{ borderTop: '1px solid #E5E7EB' }}>
+      <DialogActions sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
         <Button onClick={handleClose} size="small" disabled={isBusy}>
           {stage === 'success' ? 'Close' : 'Cancel'}
         </Button>

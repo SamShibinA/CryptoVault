@@ -19,8 +19,8 @@ function EmptyState({ icon, title, description, actionLabel, onAction }) {
           width: 48,
           height: 48,
           borderRadius: 2.5,
-          bgcolor: '#F1F5F9',
-          color: '#64748B',
+          bgcolor: (t) => (t.palette.mode === 'dark' ? 'rgba(148, 163, 184, 0.12)' : '#F1F5F9'),
+          color: 'text.secondary',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -29,7 +29,7 @@ function EmptyState({ icon, title, description, actionLabel, onAction }) {
       >
         {icon}
       </Box>
-      <Typography variant="subtitle2" sx={{ color: '#101828', fontWeight: 600, mb: 0.5 }}>
+      <Typography variant="subtitle2" sx={{ color: 'text.primary', fontWeight: 600, mb: 0.5 }}>
         {title}
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 360, mb: actionLabel ? 2 : 0 }}>
