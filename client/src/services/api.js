@@ -1,4 +1,18 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
+function normalizeApiBaseUrl() {
+  const raw = (import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || '').trim();
+  if (!raw) {
+    if (import.meta.env.PROD) {
+      console.error(
+        'Missing VITE_API_URL in production environment. Set VITE_API_URL to your backend origin.'
+      );
+    }
+    return '/api';
+  }
+  const stripped = raw.replace(/\/+$/, '');
+  return stripped.endsWith('/api') ? stripped : `${stripped}/api`;
+}
+
+export const API_BASE_URL = normalizeApiBaseUrl();
 
 export const TOKEN_KEY = 'cryptovault_token';
 
@@ -28,10 +42,21 @@ export async function apiRequest(endpoint, options = {}) {
     ...options.headers,
   };
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...options,
-    headers,
-  });
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      credentials: 'include',
+      ...options,
+      headers,
+    });
+  } catch (err) {
+    const networkError = new Error(
+      'Unable to connect to the CryptoVault server. Please verify your network connection and backend availability.'
+    );
+    networkError.isNetworkError = true;
+    networkError.cause = err;
+    throw networkError;
+  }
 
   let data = null;
   try {

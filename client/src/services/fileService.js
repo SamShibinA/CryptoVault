@@ -1,6 +1,4 @@
-import { apiRequest, getStoredToken } from './api.js';
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
+import { API_BASE_URL, apiRequest, getStoredToken } from './api.js';
 
 export const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.doc', '.xlsx', '.xls', '.jpg', '.jpeg', '.png', '.txt', '.csv'];
 export const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB
@@ -39,6 +37,7 @@ export function uploadEncryptedFile(file, { onUploadProgress, onEncrypting } = {
     formData.append('file', file);
 
     xhr.open('POST', `${API_BASE_URL}/files/upload`);
+    xhr.withCredentials = true;
 
     const token = getStoredToken();
     if (token) {
@@ -108,10 +107,21 @@ export async function fetchDecryptedFileBlob(fileId, mode = 'view', source = nul
     endpoint += `?source=${encodeURIComponent(source)}`;
   }
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    method: 'GET',
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch (err) {
+    const networkError = new Error(
+      'Unable to connect to the CryptoVault server while retrieving this file.'
+    );
+    networkError.isNetworkError = true;
+    networkError.cause = err;
+    throw networkError;
+  }
 
   if (!response.ok) {
     let message = `Unable to retrieve file (status ${response.status}).`;
@@ -185,6 +195,7 @@ export function replaceEncryptedFile(fileId, file, { onUploadProgress, onEncrypt
     formData.append('file', file);
 
     xhr.open('PUT', `${API_BASE_URL}/files/${fileId}/replace`);
+    xhr.withCredentials = true;
 
     const token = getStoredToken();
     if (token) {

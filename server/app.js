@@ -11,6 +11,9 @@ import auditRoutes from './routes/auditRoutes.js';
 
 const app = express();
 
+// Trust reverse proxy headers (required on Render for accurate rate limiting & protocol)
+app.set('trust proxy', 1);
+
 // Security HTTP headers
 app.use(
   helmet({
@@ -18,14 +21,47 @@ app.use(
   })
 );
 
-// CORS
-app.use(
-  cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
-    credentials: true,
-    exposedHeaders: ['Content-Disposition', 'Content-Type', 'Content-Length'],
-  })
+// Strict environment-aware CORS configuration
+const normalizeOrigin = (url = '') => url.trim().replace(/\/+$/, '');
+const configuredOrigins = (process.env.CLIENT_URL || '')
+  .split(',')
+  .map(normalizeOrigin)
+  .filter(Boolean);
+
+const isProduction = process.env.NODE_ENV === 'production';
+const DEV_ALLOWED_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173'];
+
+if (isProduction && configuredOrigins.length === 0) {
+  console.warn(
+    'Warning: CLIENT_URL is not configured in production. Browser cross-origin requests will be rejected.'
+  );
+}
+
+const allowedOrigins = new Set(
+  isProduction ? configuredOrigins : [...DEV_ALLOWED_ORIGINS, ...configuredOrigins]
 );
+
+const corsOptions = {
+  origin(origin, callback) {
+    // Allow non-browser requests without an Origin header (health checks, CLI, server-to-server)
+    if (!origin) {
+      return callback(null, true);
+    }
+    if (allowedOrigins.has(normalizeOrigin(origin))) {
+      return callback(null, true);
+    }
+    const corsError = new Error(`CORS origin not allowed: ${origin}`);
+    corsError.status = 403;
+    return callback(corsError);
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  exposedHeaders: ['Content-Disposition', 'Content-Type', 'Content-Length'],
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 
 // Rate limiting
 const apiLimiter = rateLimit({

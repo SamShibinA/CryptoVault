@@ -254,7 +254,11 @@ export const forgotPassword = async (req, res, next) => {
     user.resetPasswordExpires = expiresAt;
     await user.save({ validateBeforeSave: false });
 
-    const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+    const clientUrl =
+      (process.env.CLIENT_URL || 'http://localhost:5173')
+        .split(',')[0]
+        .trim()
+        .replace(/\/+$/, '') || 'http://localhost:5173';
     const resetUrl = `${clientUrl}/reset-password/${rawToken}`;
 
     const responsePayload = {
