@@ -760,8 +760,17 @@ function SettingsPage() {
                     <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 0.25 }}>
                       Google Account
                     </Typography>
-                    <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 1.5 }}>
-                      <Box sx={{ minWidth: 0 }}>
+                    <Stack
+                      direction="row"
+                      spacing={1.5}
+                      sx={{
+                        width: '100%',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        mt: 1.5,
+                      }}
+                    >
+                      <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
                           {googleConnected ? profileUser?.email : 'Not linked'}
                         </Typography>
@@ -776,6 +785,7 @@ function SettingsPage() {
                         label={googleConnected ? 'Connected' : 'Inactive'}
                         color={googleConnected ? 'success' : 'default'}
                         variant="outlined"
+                        sx={{ flexShrink: 0, ml: 'auto' }}
                       />
                     </Stack>
                   </CardContent>
@@ -783,11 +793,25 @@ function SettingsPage() {
 
                 <Card>
                   <CardContent sx={{ p: 3 }}>
-                    <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-                      <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+                    <Stack
+                      direction="row"
+                      spacing={1.5}
+                      sx={{
+                        width: '100%',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        mb: 1,
+                      }}
+                    >
+                      <Typography variant="subtitle1" sx={{ fontWeight: 600, minWidth: 0 }}>
                         Two-Factor Authentication
                       </Typography>
-                      <Chip size="small" label="Not Enabled" variant="outlined" />
+                      <Chip
+                        size="small"
+                        label="Not Enabled"
+                        variant="outlined"
+                        sx={{ flexShrink: 0, ml: 'auto' }}
+                      />
                     </Stack>
                     <Typography variant="caption" color="text.secondary">
                       App-based verification codes (TOTP) and recovery codes require additional backend enrollment
@@ -1092,8 +1116,17 @@ function SettingsPage() {
                   </Grid>
                 </Grid>
 
-                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 2 }}>
-                  <Box>
+                <Stack
+                  direction="row"
+                  spacing={2}
+                  sx={{
+                    width: '100%',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    mt: 2,
+                  }}
+                >
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>
                       Ask for confirmation before deleting files
                     </Typography>
@@ -1102,6 +1135,7 @@ function SettingsPage() {
                     </Typography>
                   </Box>
                   <Switch
+                    sx={{ flexShrink: 0, ml: 'auto' }}
                     checked={Boolean(appPrefs.confirmBeforeDelete)}
                     onChange={(e) =>
                       setAppPrefs((prev) => ({ ...prev, confirmBeforeDelete: e.target.checked }))
@@ -1159,24 +1193,55 @@ function SettingsPage() {
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
                   Calculated directly from your stored encrypted file metadata.
                 </Typography>
-                <Stack spacing={1.5}>
-                  <Stack direction="row" justifyContent="space-between">
-                    <Typography variant="caption" color="text.secondary">Total Uploaded Files</Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 700 }}>{storage.totalFiles}</Typography>
-                  </Stack>
-                  <Stack direction="row" justifyContent="space-between">
-                    <Typography variant="caption" color="text.secondary">Total Storage Used</Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 700 }}>{formatBytes(storage.storageUsedBytes)}</Typography>
-                  </Stack>
-                  <Stack direction="row" justifyContent="space-between">
-                    <Typography variant="caption" color="text.secondary">Files Shared By You</Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{storage.sharedByMe}</Typography>
-                  </Stack>
-                  <Stack direction="row" justifyContent="space-between">
-                    <Typography variant="caption" color="text.secondary">Files Shared With You</Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{storage.sharedWithMe}</Typography>
-                  </Stack>
-                </Stack>
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: { xs: '1fr', sm: '164px 12px minmax(0, 1fr)' },
+                    columnGap: 1.5,
+                    rowGap: { xs: 1.25, sm: 1.35 },
+                    alignItems: 'center',
+                  }}
+                >
+                  <Typography variant="caption" color="text.secondary">
+                    Total Uploaded Files
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', sm: 'inline' }, textAlign: 'center' }}>
+                    :
+                  </Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700, justifySelf: 'start' }}>
+                    {storage.totalFiles}
+                  </Typography>
+
+                  <Typography variant="caption" color="text.secondary">
+                    Total Storage Used
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', sm: 'inline' }, textAlign: 'center' }}>
+                    :
+                  </Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700, justifySelf: 'start' }}>
+                    {formatBytes(storage.storageUsedBytes)}
+                  </Typography>
+
+                  <Typography variant="caption" color="text.secondary">
+                    Files Shared By You
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', sm: 'inline' }, textAlign: 'center' }}>
+                    :
+                  </Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600, justifySelf: 'start' }}>
+                    {storage.sharedByMe}
+                  </Typography>
+
+                  <Typography variant="caption" color="text.secondary">
+                    Files Shared With You
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', sm: 'inline' }, textAlign: 'center' }}>
+                    :
+                  </Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600, justifySelf: 'start' }}>
+                    {storage.sharedWithMe}
+                  </Typography>
+                </Box>
                 <Alert severity="info" sx={{ mt: 2 }}>
                   Actual usage is reported without an artificial quota cap.
                 </Alert>
@@ -1194,39 +1259,42 @@ function SettingsPage() {
                   Live connection and environment readiness.
                 </Typography>
                 <Stack spacing={1.5}>
-                  <Stack direction="row" justifyContent="space-between" alignItems="center">
+                  <Stack direction="row" spacing={2} sx={{ width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Typography variant="caption" color="text.secondary">Account Created</Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatDateTime(profileUser?.createdAt)}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600, flexShrink: 0 }}>{formatDateTime(profileUser?.createdAt)}</Typography>
                   </Stack>
-                  <Stack direction="row" justifyContent="space-between" alignItems="center">
+                  <Stack direction="row" spacing={2} sx={{ width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Typography variant="caption" color="text.secondary">Account Role</Typography>
-                    <Chip size="small" label={(profileUser?.role || 'user').toUpperCase()} />
+                    <Chip size="small" label={(profileUser?.role || 'user').toUpperCase()} sx={{ flexShrink: 0 }} />
                   </Stack>
-                  <Stack direction="row" justifyContent="space-between" alignItems="center">
+                  <Stack direction="row" spacing={2} sx={{ width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Typography variant="caption" color="text.secondary">Cloud Storage</Typography>
                     <Chip
                       size="small"
                       label={systemStatus.cloudStorageConnected ? 'Connected' : 'Not Configured'}
                       color={systemStatus.cloudStorageConnected ? 'success' : 'warning'}
                       variant="outlined"
+                      sx={{ flexShrink: 0 }}
                     />
                   </Stack>
-                  <Stack direction="row" justifyContent="space-between" alignItems="center">
+                  <Stack direction="row" spacing={2} sx={{ width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Typography variant="caption" color="text.secondary">Database</Typography>
                     <Chip
                       size="small"
                       label={(systemStatus.databaseStatus || 'unknown').toUpperCase()}
                       color={systemStatus.databaseStatus === 'connected' ? 'success' : 'warning'}
                       variant="outlined"
+                      sx={{ flexShrink: 0 }}
                     />
                   </Stack>
-                  <Stack direction="row" justifyContent="space-between" alignItems="center">
+                  <Stack direction="row" spacing={2} sx={{ width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Typography variant="caption" color="text.secondary">File Protection Key</Typography>
                     <Chip
                       size="small"
                       label={systemStatus.encryptionReady ? 'Configured' : 'Missing'}
                       color={systemStatus.encryptionReady ? 'success' : 'error'}
                       variant="outlined"
+                      sx={{ flexShrink: 0 }}
                     />
                   </Stack>
                 </Stack>
@@ -1247,11 +1315,14 @@ function SettingsPage() {
             <Stack spacing={2} divider={<Divider />}>
               <Stack
                 direction={{ xs: 'column', sm: 'row' }}
-                justifyContent="space-between"
-                alignItems={{ xs: 'flex-start', sm: 'center' }}
                 spacing={1.5}
+                sx={{
+                  width: '100%',
+                  justifyContent: 'space-between',
+                  alignItems: { xs: 'flex-start', sm: 'center' },
+                }}
               >
-                <Box>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     Log Out From All Devices
                   </Typography>
@@ -1263,6 +1334,7 @@ function SettingsPage() {
                   size="small"
                   variant="outlined"
                   color="warning"
+                  sx={{ flexShrink: 0, ml: { sm: 'auto' } }}
                   onClick={() => {
                     setLogoutAllIncludeCurrent(true);
                     setLogoutAllOpen(true);
@@ -1274,11 +1346,14 @@ function SettingsPage() {
 
               <Stack
                 direction={{ xs: 'column', sm: 'row' }}
-                justifyContent="space-between"
-                alignItems={{ xs: 'flex-start', sm: 'center' }}
                 spacing={1.5}
+                sx={{
+                  width: '100%',
+                  justifyContent: 'space-between',
+                  alignItems: { xs: 'flex-start', sm: 'center' },
+                }}
               >
-                <Box>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography variant="body2" sx={{ fontWeight: 600, color: 'error.main' }}>
                     Delete Account
                   </Typography>
@@ -1291,6 +1366,7 @@ function SettingsPage() {
                   size="small"
                   variant="contained"
                   color="error"
+                  sx={{ flexShrink: 0, ml: { sm: 'auto' } }}
                   onClick={() => {
                     setDeletePassword('');
                     setDeleteEmail('');
