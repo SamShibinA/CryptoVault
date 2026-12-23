@@ -63,26 +63,46 @@ function StorageCard({
 
             <Divider sx={{ my: 1.75 }} />
 
-            <Stack spacing={1} sx={{ mt: 'auto' }}>
-              <Stack direction="row" justifyContent="space-between">
-                <Typography variant="caption" color="text.secondary">Total Quota</Typography>
-                <Typography variant="caption" sx={{ fontWeight: 600, color: '#101828' }}>
-                  {formatBytes(quotaBytes)}
-                </Typography>
-              </Stack>
-              <Stack direction="row" justifyContent="space-between">
-                <Typography variant="caption" color="text.secondary">Available</Typography>
-                <Typography variant="caption" sx={{ fontWeight: 600, color: '#101828' }}>
-                  {formatBytes(remainingBytes)}
-                </Typography>
-              </Stack>
-              <Stack direction="row" justifyContent="space-between">
-                <Typography variant="caption" color="text.secondary">Protected Files</Typography>
-                <Typography variant="caption" sx={{ fontWeight: 600, color: '#101828' }}>
-                  {totalCount > 0 ? `${encryptedCount} of ${totalCount}` : 'None yet'}
-                </Typography>
-              </Stack>
-            </Stack>
+            <Box
+              sx={{
+                mt: 'auto',
+                display: 'grid',
+                gridTemplateColumns: '104px 12px minmax(0, 1fr)',
+                columnGap: 1.25,
+                rowGap: 1,
+                alignItems: 'center',
+              }}
+            >
+              <Typography variant="caption" color="text.secondary">
+                Total Quota
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>
+                :
+              </Typography>
+              <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.primary', justifySelf: 'start' }}>
+                {formatBytes(quotaBytes)}
+              </Typography>
+
+              <Typography variant="caption" color="text.secondary">
+                Available
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>
+                :
+              </Typography>
+              <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.primary', justifySelf: 'start' }}>
+                {formatBytes(remainingBytes)}
+              </Typography>
+
+              <Typography variant="caption" color="text.secondary">
+                Protected Files
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>
+                :
+              </Typography>
+              <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.primary', justifySelf: 'start' }}>
+                {totalCount > 0 ? `${encryptedCount} of ${totalCount}` : 'None yet'}
+              </Typography>
+            </Box>
           </>
         )}
       </CardContent>
