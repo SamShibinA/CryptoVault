@@ -133,11 +133,18 @@ function VaultIllustration() {
       {/* Window header */}
       <Stack
         direction="row"
-        alignItems="center"
-        justifyContent="space-between"
-        sx={{ px: 2, py: 1.25, bgcolor: '#F8FAFC', borderBottom: '1px solid #E5E7EB' }}
+        spacing={1.5}
+        sx={{
+          width: '100%',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          px: 2,
+          py: 1.25,
+          bgcolor: '#F8FAFC',
+          borderBottom: '1px solid #E5E7EB',
+        }}
       >
-        <Stack direction="row" spacing={0.75} alignItems="center">
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexShrink: 0 }}>
           <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#CBD5E1' }} />
           <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#CBD5E1' }} />
           <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#CBD5E1' }} />
@@ -152,6 +159,8 @@ function VaultIllustration() {
             bgcolor: '#ECFDF5',
             color: '#065F46',
             border: '1px solid #A7F3D0',
+            flexShrink: 0,
+            ml: 'auto',
           }}
         />
       </Stack>
@@ -162,16 +171,18 @@ function VaultIllustration() {
             <Stack
               key={file.name}
               direction="row"
-              alignItems="center"
-              justifyContent="space-between"
+              spacing={1.5}
               sx={{
+                width: '100%',
+                alignItems: 'center',
+                justifyContent: 'space-between',
                 p: 1.25,
                 borderRadius: 2,
                 border: '1px solid #E5E7EB',
                 bgcolor: '#FFFFFF',
               }}
             >
-              <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0 }}>
+              <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', minWidth: 0, flex: 1 }}>
                 <Box
                   sx={{
                     width: 34,
@@ -186,11 +197,11 @@ function VaultIllustration() {
                 >
                   {file.icon}
                 </Box>
-                <Box sx={{ minWidth: 0 }}>
+                <Box sx={{ minWidth: 0, flex: 1 }}>
                   <Typography variant="body2" sx={{ fontWeight: 600, color: '#101828', lineHeight: 1.25 }} noWrap>
                     {file.name}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" color="text.secondary" noWrap display="block">
                     {file.meta}
                   </Typography>
                 </Box>
@@ -199,7 +210,7 @@ function VaultIllustration() {
                 size="small"
                 label={file.access}
                 variant="outlined"
-                sx={{ height: 21, fontSize: '0.68rem', flexShrink: 0 }}
+                sx={{ height: 22, fontSize: '0.68rem', flexShrink: 0, ml: 'auto' }}
               />
             </Stack>
           ))}
@@ -207,9 +218,13 @@ function VaultIllustration() {
 
         <Divider sx={{ my: 1.75 }} />
 
-        <Stack direction="row" justifyContent="space-between" alignItems="center">
-          <Stack direction="row" spacing={1} alignItems="center">
-            <Stack direction="row" sx={{ '& > *': { ml: -0.75 }, '& > *:first-of-type': { ml: 0 } }}>
+        <Stack
+          direction="row"
+          spacing={1.5}
+          sx={{ width: '100%', justifyContent: 'space-between', alignItems: 'center' }}
+        >
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, flex: 1 }}>
+            <Stack direction="row" sx={{ flexShrink: 0, '& > *': { ml: -0.75 }, '& > *:first-of-type': { ml: 0 } }}>
               <Avatar sx={{ width: 24, height: 24, fontSize: '0.68rem', bgcolor: '#101828', border: '2px solid #FFF' }}>
                 A
               </Avatar>
@@ -220,11 +235,11 @@ function VaultIllustration() {
                 S
               </Avatar>
             </Stack>
-            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }} noWrap>
               Access permissions verified
             </Typography>
           </Stack>
-          <CheckCircleOutlinedIcon sx={{ fontSize: 17, color: '#059669' }} />
+          <CheckCircleOutlinedIcon sx={{ fontSize: 17, color: '#059669', flexShrink: 0, ml: 'auto' }} />
         </Stack>
       </Box>
     </Paper>
