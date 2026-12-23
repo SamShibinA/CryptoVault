@@ -20,7 +20,13 @@ const SORT_FIELD_MAP = {
 };
 
 const EDITABLE_EXTENSIONS = new Set(['txt', 'csv']);
-const ALLOWED_DOWNLOAD_SOURCES = new Set(['PDF_VIEWER', 'DOCX_VIEWER', 'EXCEL_VIEWER', 'FILE_LIST']);
+const ALLOWED_DOWNLOAD_SOURCES = new Set([
+  'PDF_VIEWER',
+  'DOCX_VIEWER',
+  'DOCX_EDITOR',
+  'EXCEL_VIEWER',
+  'FILE_LIST',
+]);
 
 const EXTENSION_MIME_MAP = {
   pdf: 'application/pdf',
@@ -65,6 +71,21 @@ const setSecureFileHeaders = (res, file, bufferLength, disposition = 'inline') =
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-File-Version', String(file.version || 1));
+  if (file.lastEditedAt || file.updatedAt) {
+    res.setHeader('X-File-Updated-At', new Date(file.lastEditedAt || file.updatedAt).toISOString());
+  }
+};
+
+const isZipContainerBuffer = (buffer) => {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 4) return false;
+  return (
+    buffer[0] === 0x50 &&
+    buffer[1] === 0x4b &&
+    ((buffer[2] === 0x03 && buffer[3] === 0x04) ||
+      (buffer[2] === 0x05 && buffer[3] === 0x06) ||
+      (buffer[2] === 0x07 && buffer[3] === 0x08))
+  );
 };
 
 /**
@@ -400,11 +421,14 @@ export const getFileDetails = async (req, res, next) => {
  */
 export const viewFile = async (req, res, next) => {
   let decryptedBuffer = null;
+  const purpose = typeof req.query.purpose === 'string' ? req.query.purpose.trim().toLowerCase() : 'view';
+  const isEditOpen = purpose === 'edit';
   try {
     const result = await retrieveAndDecryptFile({
       fileId: req.params.id,
       user: req.user,
-      requiredAction: 'read',
+      requiredAction: isEditOpen ? 'write' : 'read',
+      source: isEditOpen ? 'DOCX_EDITOR' : null,
       req,
     });
     decryptedBuffer = result.decryptedBuffer;
@@ -412,14 +436,18 @@ export const viewFile = async (req, res, next) => {
     await recordAuditLog({
       userId: req.user._id,
       actorEmail: req.user.email,
-      action: 'File view',
+      action: isEditOpen ? 'Document opened for editing' : 'File view',
       category: 'file',
       status: 'success',
       fileId: result.file._id,
       fileOwnerId: result.file.owner,
       fileName: result.file.originalName,
-      description: `${result.file.originalName} decrypted and verified for authorized preview.`,
-      metadata: { version: result.file.version || 1 },
+      description: isEditOpen
+        ? `${result.file.originalName} (v${result.file.version || 1}) opened in the online document editor.`
+        : `${result.file.originalName} decrypted and verified for authorized preview.`,
+      metadata: isEditOpen
+        ? { version: result.file.version || 1, source: 'DOCX_EDITOR' }
+        : { version: result.file.version || 1 },
       req,
     });
 
@@ -465,6 +493,8 @@ export const downloadFile = async (req, res, next) => {
           ? 'PDF viewer'
           : source === 'DOCX_VIEWER'
           ? 'document viewer'
+          : source === 'DOCX_EDITOR'
+          ? 'Word editor'
           : source === 'EXCEL_VIEWER'
           ? 'Excel viewer'
           : 'file list'
@@ -633,6 +663,11 @@ export const editFile = async (req, res, next) => {
  */
 export const replaceFile = async (req, res, next) => {
   let newUploadedPublicId = null;
+  let auditFileMeta = null;
+  const saveSource =
+    typeof req.body?.source === 'string' && req.body.source.trim().toUpperCase() === 'DOCX_EDITOR'
+      ? 'DOCX_EDITOR'
+      : 'FILE_REPLACE';
 
   try {
     const { id } = req.params;
@@ -653,6 +688,8 @@ export const replaceFile = async (req, res, next) => {
       return res.status(404).json({ status: 'error', message: 'File not found.' });
     }
 
+    auditFileMeta = { id: file._id, owner: file.owner, name: file.originalName };
+
     const access = await checkFileAccess(file, req.user._id, 'write');
     if (!access.allowed) {
       await recordAuditLog({
@@ -664,13 +701,13 @@ export const replaceFile = async (req, res, next) => {
         fileId: file._id,
         fileOwnerId: file.owner,
         fileName: file.originalName,
-        description: `Blocked unauthorized replace attempt on ${file.originalName}.`,
-        metadata: { attemptedAction: 'replace' },
+        description: `Blocked unauthorized ${saveSource === 'DOCX_EDITOR' ? 'document save' : 'replace'} attempt on ${file.originalName}.`,
+        metadata: { attemptedAction: 'write', source: saveSource },
         req,
       });
       return res.status(403).json({
         status: 'error',
-        message: 'You do not have write permission to replace this file.',
+        message: 'You do not have write permission to edit this file.',
       });
     }
 
@@ -682,6 +719,64 @@ export const replaceFile = async (req, res, next) => {
         status: 'error',
         message: `File type mismatch: expected a .${existingExt.toUpperCase()} file to replace ${file.originalName}.`,
       });
+    }
+
+    // Ensure DOCX saves/replacements contain a real OOXML ZIP container (never raw HTML disguised as .docx)
+    if (existingExt === 'docx' && !isZipContainerBuffer(req.file.buffer)) {
+      await recordAuditLog({
+        userId: req.user._id,
+        actorEmail: req.user.email,
+        action: 'File edit',
+        category: 'file',
+        status: 'failure',
+        fileId: file._id,
+        fileOwnerId: file.owner,
+        fileName: file.originalName,
+        description: `Rejected invalid DOCX payload while saving ${file.originalName}.`,
+        metadata: { source: saveSource, reason: 'invalid_docx_signature' },
+        req,
+      });
+      return res.status(400).json({
+        status: 'error',
+        message: 'Invalid Word document data. The file was not overwritten.',
+      });
+    }
+
+    // Optimistic version check to prevent overwriting newer document versions
+    const currentVersion = file.version || 1;
+    const rawExpectedVersion = req.body?.expectedVersion ?? req.headers['x-expected-version'];
+    const hasExpectedVersion =
+      rawExpectedVersion !== undefined && rawExpectedVersion !== null && String(rawExpectedVersion).trim() !== '';
+    if (hasExpectedVersion) {
+      const expectedVersion = Number(rawExpectedVersion);
+      if (!Number.isInteger(expectedVersion) || expectedVersion !== currentVersion) {
+        await recordAuditLog({
+          userId: req.user._id,
+          actorEmail: req.user.email,
+          action: 'File edit',
+          category: 'file',
+          status: 'failure',
+          fileId: file._id,
+          fileOwnerId: file.owner,
+          fileName: file.originalName,
+          description: `Save conflict prevented overwriting v${currentVersion} of ${file.originalName}.`,
+          metadata: {
+            source: saveSource,
+            reason: 'version_conflict',
+            expectedVersion: Number.isFinite(expectedVersion) ? expectedVersion : null,
+            currentVersion,
+          },
+          req,
+        });
+        return res.status(409).json({
+          status: 'error',
+          code: 'VERSION_CONFLICT',
+          message:
+            'A newer version of this document was saved elsewhere. Please reload the latest version before saving.',
+          currentVersion,
+          lastEditedAt: file.lastEditedAt || file.updatedAt,
+        });
+      }
     }
 
     // Encrypt replacement strictly in memory with a brand-new 256-bit DEK and unique 12-byte nonce
@@ -698,22 +793,48 @@ export const replaceFile = async (req, res, next) => {
     newUploadedPublicId = cloudResult.publicId;
 
     const oldPublicId = file.cloudinaryPublicId;
+    const versionFilter =
+      currentVersion === 1
+        ? { _id: file._id, $or: [{ version: 1 }, { version: { $exists: false } }] }
+        : { _id: file._id, version: currentVersion };
 
-    file.sizeBytes = req.file.size;
-    file.encryptedSizeBytes = encryptedBuffer.length;
-    file.mimeType = req.file.mimetype || file.mimeType;
-    file.encryptionAlgorithm = algorithm;
-    file.nonce = nonce;
-    file.authTag = authTag;
-    file.wrappedKey = wrappedKey;
-    file.cloudinaryPublicId = cloudResult.publicId;
-    file.cloudinaryUrl = cloudResult.secureUrl;
-    file.version = (file.version || 1) + 1;
-    file.lastEditedBy = req.user._id;
-    file.lastEditedAt = new Date();
-    await file.save();
+    const updatedFile = await FileRecord.findOneAndUpdate(
+      versionFilter,
+      {
+        $set: {
+          sizeBytes: req.file.size,
+          encryptedSizeBytes: encryptedBuffer.length,
+          mimeType: req.file.mimetype || resolveFileMimeType(file),
+          encryptionAlgorithm: algorithm,
+          nonce,
+          authTag,
+          wrappedKey,
+          cloudinaryPublicId: cloudResult.publicId,
+          cloudinaryUrl: cloudResult.secureUrl,
+          version: currentVersion + 1,
+          lastEditedBy: req.user._id,
+          lastEditedAt: new Date(),
+        },
+      },
+      { returnDocument: 'after' }
+    );
 
-    // Remove previous encrypted version ONLY after MongoDB update succeeds
+    if (!updatedFile) {
+      // Another save won the race: clean up orphaned encrypted upload and return 409
+      deleteEncryptedAsset(newUploadedPublicId).catch(() => {});
+      newUploadedPublicId = null;
+      const latest = await FileRecord.findById(file._id).select('version lastEditedAt updatedAt');
+      return res.status(409).json({
+        status: 'error',
+        code: 'VERSION_CONFLICT',
+        message:
+          'A newer version of this document was saved while your edit was in progress. Please reload before saving.',
+        currentVersion: latest?.version || currentVersion + 1,
+        lastEditedAt: latest?.lastEditedAt || latest?.updatedAt || null,
+      });
+    }
+
+    // Remove previous encrypted version ONLY after atomic MongoDB update succeeds
     if (oldPublicId && oldPublicId !== cloudResult.publicId) {
       deleteEncryptedAsset(oldPublicId).catch(() => {});
     }
@@ -721,22 +842,30 @@ export const replaceFile = async (req, res, next) => {
     await recordAuditLog({
       userId: req.user._id,
       actorEmail: req.user.email,
-      action: 'File edit',
+      action: saveSource === 'DOCX_EDITOR' ? 'Document saved' : 'File edit',
       category: 'file',
       status: 'success',
-      fileId: file._id,
-      fileOwnerId: file.owner,
-      fileName: file.originalName,
-      description: `${file.originalName} replaced with v${file.version} and re-encrypted with a fresh AES-256-GCM key and nonce.`,
-      metadata: { version: file.version, algorithm, mode: 'replace' },
+      fileId: updatedFile._id,
+      fileOwnerId: updatedFile.owner,
+      fileName: updatedFile.originalName,
+      description:
+        saveSource === 'DOCX_EDITOR'
+          ? `${updatedFile.originalName} edited online, saved as v${updatedFile.version}, and re-encrypted with a fresh security key.`
+          : `${updatedFile.originalName} replaced with v${updatedFile.version} and re-encrypted with a fresh AES-256-GCM key and nonce.`,
+      metadata: {
+        version: updatedFile.version,
+        algorithm,
+        source: saveSource,
+        mode: saveSource === 'DOCX_EDITOR' ? 'online_editor' : 'replace',
+      },
       req,
     });
 
     return res.status(200).json({
       status: 'success',
-      message: `${file.originalName} updated to v${file.version} and re-encrypted securely.`,
+      message: `${updatedFile.originalName} saved (v${updatedFile.version}) and protected securely.`,
       file: {
-        ...file.toSafeObject(),
+        ...updatedFile.toSafeObject(),
         isOwner: access.isOwner,
         userPermission: access.role,
         permissions: access.permissions,
@@ -747,7 +876,26 @@ export const replaceFile = async (req, res, next) => {
     if (newUploadedPublicId) {
       deleteEncryptedAsset(newUploadedPublicId).catch(() => {});
     }
+    if (auditFileMeta) {
+      await recordAuditLog({
+        userId: req.user._id,
+        actorEmail: req.user.email,
+        action: saveSource === 'DOCX_EDITOR' ? 'Document save failed' : 'File edit',
+        category: 'file',
+        status: 'failure',
+        fileId: auditFileMeta.id,
+        fileOwnerId: auditFileMeta.owner,
+        fileName: auditFileMeta.name,
+        description: `Failed to save ${auditFileMeta.name}: ${error.message || 'Unexpected error'}`,
+        metadata: { source: saveSource, reason: 'save_error' },
+        req,
+      }).catch(() => {});
+    }
     return next(error);
+  } finally {
+    if (req.file?.buffer) {
+      req.file.buffer.fill(0);
+    }
   }
 };
 

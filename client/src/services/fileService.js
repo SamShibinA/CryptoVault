@@ -147,6 +147,107 @@ export async function fetchDecryptedFileBlob(fileId, mode = 'view', source = nul
   return { blob, contentType, serverFilename };
 }
 
+export async function fetchFileForEditing(fileId) {
+  const token = getStoredToken();
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}/files/${fileId}/view?purpose=edit`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch (err) {
+    const networkError = new Error(
+      'Unable to connect to the CryptoVault server to open this document.'
+    );
+    networkError.isNetworkError = true;
+    networkError.cause = err;
+    throw networkError;
+  }
+
+  if (!response.ok) {
+    let message = `Unable to open document for editing (status ${response.status}).`;
+    try {
+      const errorData = await response.json();
+      if (errorData?.message) message = errorData.message;
+    } catch {
+      // Response wasn't JSON
+    }
+    const err = new Error(message);
+    err.status = response.status;
+    throw err;
+  }
+
+  const blob = await response.blob();
+  if (!blob || blob.size === 0) {
+    throw new Error('The retrieved document is empty or unavailable.');
+  }
+
+  const rawVersion = Number(response.headers.get('X-File-Version'));
+  const version = Number.isInteger(rawVersion) && rawVersion > 0 ? rawVersion : 1;
+  const updatedAt = response.headers.get('X-File-Updated-At') || null;
+  const serverFilename = parseContentDispositionFilename(response.headers.get('Content-Disposition'));
+
+  return { blob, version, updatedAt, serverFilename };
+}
+
+export function saveDocxDocument(fileId, docxBlob, fileName, { expectedVersion, onProgress } = {}) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const formData = new FormData();
+    const safeName = fileName && fileName.toLowerCase().endsWith('.docx')
+      ? fileName
+      : `${fileName || 'document'}.docx`;
+
+    formData.append('file', docxBlob, safeName);
+    formData.append('source', 'DOCX_EDITOR');
+    if (expectedVersion !== undefined && expectedVersion !== null) {
+      formData.append('expectedVersion', String(expectedVersion));
+    }
+
+    xhr.open('PUT', `${API_BASE_URL}/files/${fileId}/replace`);
+    xhr.withCredentials = true;
+
+    const token = getStoredToken();
+    if (token) {
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    }
+
+    xhr.upload.addEventListener('progress', (event) => {
+      if (event.lengthComputable) {
+        onProgress?.(Math.round((event.loaded / event.total) * 100));
+      }
+    });
+
+    xhr.addEventListener('load', () => {
+      let data = null;
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {
+        data = null;
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data);
+      } else {
+        const err = new Error(data?.message || `Save failed with status ${xhr.status}.`);
+        err.status = xhr.status;
+        err.code = data?.code || null;
+        err.currentVersion = data?.currentVersion || null;
+        reject(err);
+      }
+    });
+
+    xhr.addEventListener('error', () => {
+      const err = new Error('Network error while saving document. Your edits remain open.');
+      err.isNetworkError = true;
+      reject(err);
+    });
+
+    xhr.send(formData);
+  });
+}
+
 export async function triggerFileDownload(file, source = 'FILE_LIST') {
   const { blob, contentType, serverFilename } = await fetchDecryptedFileBlob(
     file._id || file.id,
@@ -253,6 +354,8 @@ export default {
   listFiles,
   getFileDetails,
   fetchDecryptedFileBlob,
+  fetchFileForEditing,
+  saveDocxDocument,
   triggerFileDownload,
   updateFileContent,
   replaceEncryptedFile,
