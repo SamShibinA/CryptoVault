@@ -55,6 +55,7 @@ import {
   triggerFileDownload,
 } from '../services/fileService.js';
 import EmptyState from '../components/dashboard/EmptyState.jsx';
+import PrimaryActionButton from '../components/dashboard/PrimaryActionButton.jsx';
 import FileTypeBadge, { ExplorerFileIcon } from '../components/dashboard/FileTypeBadge.jsx';
 import FileUploadDialog from '../components/dashboard/FileUploadDialog.jsx';
 import FileDetailsDialog from '../components/dashboard/FileDetailsDialog.jsx';
@@ -63,8 +64,11 @@ import FileEditDialog from '../components/dashboard/FileEditDialog.jsx';
 import DeleteConfirmDialog from '../components/dashboard/DeleteConfirmDialog.jsx';
 import { formatBytes, formatDateTime } from '../utils/formatters.js';
 import { getProtectionLabel } from '../utils/displayText.js';
+import useAuth from '../hooks/useAuth.js';
 
 function MyFilesPage() {
+  const { user } = useAuth();
+  const userPrefs = user?.preferences || {};
   const [files, setFiles] = useState([]);
   const [availableTypes, setAvailableTypes] = useState([]);
   const [total, setTotal] = useState(0);
@@ -75,11 +79,14 @@ function MyFilesPage() {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
-  const [sortBy, setSortBy] = useState('date');
-  const [sortOrder, setSortOrder] = useState('desc');
+  const [sortBy, setSortBy] = useState(() => userPrefs.defaultSortBy || 'date');
+  const [sortOrder, setSortOrder] = useState(() => userPrefs.defaultSortOrder || 'desc');
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [viewMode, setViewMode] = useState(() => {
+    if (userPrefs.defaultFileView === 'grid' || userPrefs.defaultFileView === 'list') {
+      return userPrefs.defaultFileView;
+    }
     try {
       const saved = localStorage.getItem('cryptovault_my_files_view');
       return saved === 'grid' || saved === 'list' ? saved : 'list';
@@ -205,12 +212,13 @@ function MyFilesPage() {
     }
   };
 
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+  const handleConfirmDelete = async (overrideTarget = null) => {
+    const target = overrideTarget || deleteTarget;
+    if (!target) return;
     setDeleting(true);
     setError('');
     try {
-      const res = await deleteFile(deleteTarget._id);
+      const res = await deleteFile(target._id);
       setFeedback(res.message || 'File deleted successfully.');
       setDeleteTarget(null);
       setDetailsOpen(false);
@@ -219,6 +227,15 @@ function MyFilesPage() {
       setError(err.message || 'Failed to delete file.');
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const requestDelete = (file) => {
+    if (!file) return;
+    if (userPrefs.confirmBeforeDelete === false) {
+      handleConfirmDelete(file);
+    } else {
+      setDeleteTarget(file);
     }
   };
 
@@ -263,18 +280,21 @@ function MyFilesPage() {
       {/* Header */}
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
-        justifyContent="space-between"
-        alignItems={{ xs: 'flex-start', sm: 'center' }}
         spacing={1.5}
-        sx={{ mb: 2.5 }}
+        sx={{
+          width: '100%',
+          justifyContent: 'space-between',
+          alignItems: { xs: 'flex-start', sm: 'center' },
+          mb: 2.5,
+        }}
       >
-        <Box>
+        <Box sx={{ minWidth: 0 }}>
           <Typography variant="h4">My Files</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
             Browse, view, download, update, and organize your protected files.
           </Typography>
         </Box>
-        <Stack direction="row" spacing={1}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
           {selectedIds.length > 0 && (
             <Button
               size="small"
@@ -282,18 +302,17 @@ function MyFilesPage() {
               color="error"
               startIcon={<DeleteOutlineOutlinedIcon sx={{ fontSize: 16 }} />}
               onClick={() => setBulkDeleteOpen(true)}
+              sx={{ height: 36, minHeight: 36, borderRadius: '8px' }}
             >
               Delete ({selectedIds.length})
             </Button>
           )}
-          <Button
-            size="small"
-            variant="contained"
-            startIcon={<CloudUploadOutlinedIcon sx={{ fontSize: 16 }} />}
+          <PrimaryActionButton
+            startIcon={<CloudUploadOutlinedIcon />}
             onClick={() => setUploadOpen(true)}
           >
             Upload File
-          </Button>
+          </PrimaryActionButton>
         </Stack>
       </Stack>
 
@@ -501,7 +520,10 @@ function MyFilesPage() {
                           <Chip
                             size="small"
                             label={(file.fileExtension || 'file').toUpperCase()}
-                            sx={{ bgcolor: '#F1F5F9', color: '#475569' }}
+                            sx={{
+                              bgcolor: (t) => (t.palette.mode === 'dark' ? 'rgba(148, 163, 184, 0.14)' : '#F1F5F9'),
+                              color: 'text.secondary',
+                            }}
                           />
                         </TableCell>
                         <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatBytes(file.sizeBytes)}</TableCell>
@@ -568,7 +590,7 @@ function MyFilesPage() {
                             </IconButton>
                           </Tooltip>
                           <Tooltip title="Delete">
-                            <IconButton size="small" color="error" onClick={() => setDeleteTarget(file)}>
+                            <IconButton size="small" color="error" onClick={() => requestDelete(file)}>
                               <DeleteOutlineOutlinedIcon sx={{ fontSize: 17 }} />
                             </IconButton>
                           </Tooltip>
@@ -793,7 +815,7 @@ function MyFilesPage() {
           onClick={() => {
             const target = menuFile;
             handleCloseFileMenu();
-            if (target) setDeleteTarget(target);
+            if (target) requestDelete(target);
           }}
         >
           <ListItemIcon sx={{ color: 'error.main' }}><DeleteOutlineOutlinedIcon fontSize="small" /></ListItemIcon>
@@ -822,7 +844,7 @@ function MyFilesPage() {
           handleOpenEdit(file);
         }}
         onDownload={(file) => handleDownload(file)}
-        onDelete={(file) => setDeleteTarget(file)}
+        onDelete={(file) => requestDelete(file)}
       />
 
       <FileViewerDialog

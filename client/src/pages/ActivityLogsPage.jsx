@@ -22,7 +22,8 @@ import {
   InputLabel,
   Select,
   MenuItem,
-  Button,
+  IconButton,
+  Tooltip,
 } from '@mui/material';
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined';
@@ -114,26 +115,89 @@ function ActivityLogsPage() {
     <Box>
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
-        justifyContent="space-between"
-        alignItems={{ xs: 'flex-start', sm: 'center' }}
         spacing={1.5}
-        sx={{ mb: 2.5 }}
+        sx={{
+          width: '100%',
+          justifyContent: 'space-between',
+          alignItems: { xs: 'flex-start', sm: 'center' },
+          mb: 2.5,
+        }}
       >
-        <Box>
+        <Box sx={{ minWidth: 0 }}>
           <Typography variant="h4">Activity Logs</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
             Review account sign-ins, file updates, sharing changes, and security events.
           </Typography>
         </Box>
-        <Button
-          size="small"
-          variant="outlined"
-          startIcon={<RefreshOutlinedIcon sx={{ fontSize: 16 }} />}
-          onClick={loadLogs}
-          disabled={loading}
-        >
-          Refresh
-        </Button>
+        <Tooltip title="Refresh Activity Logs">
+          <span style={{ display: 'inline-flex', flexShrink: 0 }}>
+            <IconButton
+              aria-label="Refresh Activity Logs"
+              onClick={loadLogs}
+              disabled={loading}
+              sx={(theme) => {
+                const isDark = theme.palette.mode === 'dark';
+                return {
+                  width: 36,
+                  height: 36,
+                  borderRadius: '8px',
+                  border: '1px solid',
+                  borderColor: isDark ? '#334155' : '#E2E8F0',
+                  backgroundColor: isDark ? 'rgba(148, 163, 184, 0.1)' : '#F1F5F9',
+                  color: isDark ? '#E2E8F0' : '#334155',
+                  boxShadow: isDark ? 'none' : '0 1px 2px rgba(16, 24, 40, 0.04)',
+                  transition:
+                    'transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease',
+                  '&:hover': {
+                    backgroundColor: isDark ? 'rgba(148, 163, 184, 0.18)' : '#E2E8F0',
+                    borderColor: isDark ? '#475569' : '#CBD5E1',
+                    color: theme.palette.primary.main,
+                    transform: 'translateY(-1px)',
+                    boxShadow: isDark ? 'none' : '0 2px 6px rgba(16, 24, 40, 0.08)',
+                  },
+                  '&:active': {
+                    transform: 'translateY(0)',
+                    boxShadow: 'none',
+                  },
+                  '&:focus-visible': {
+                    outline: '2px solid',
+                    outlineColor: isDark ? '#93A7FA' : '#4F6BED',
+                    outlineOffset: '2px',
+                  },
+                  '&.Mui-disabled': {
+                    backgroundColor: isDark ? 'rgba(148, 163, 184, 0.06)' : '#F8FAFC',
+                    borderColor: isDark ? '#1E293B' : '#E5E7EB',
+                    color: isDark ? '#64748B' : '#94A3B8',
+                    boxShadow: 'none',
+                    transform: 'none',
+                  },
+                  '@media (prefers-reduced-motion: reduce)': {
+                    transition: 'none',
+                    '&:hover': {
+                      transform: 'none',
+                    },
+                  },
+                };
+              }}
+            >
+              <RefreshOutlinedIcon
+                sx={{
+                  fontSize: 18,
+                  ...(loading && {
+                    animation: 'cvRefreshSpin 0.85s linear infinite',
+                    '@keyframes cvRefreshSpin': {
+                      '0%': { transform: 'rotate(0deg)' },
+                      '100%': { transform: 'rotate(360deg)' },
+                    },
+                    '@media (prefers-reduced-motion: reduce)': {
+                      animation: 'none',
+                    },
+                  }),
+                }}
+              />
+            </IconButton>
+          </span>
+        </Tooltip>
       </Stack>
 
       {/* Compact Summary Cards */}
@@ -168,7 +232,7 @@ function ActivityLogsPage() {
           <StatCard
             title="Security Alerts"
             value={summary.securityAlerts}
-            icon={<ShieldOutlinedIcon sx={{ fontSize: 18, color: '#101828' }} />}
+            icon={<ShieldOutlinedIcon sx={{ fontSize: 18, color: 'text.primary' }} />}
             iconBg="rgba(16, 24, 40, 0.06)"
             loading={loading}
           />
@@ -313,7 +377,12 @@ function ActivityLogsPage() {
                           <Chip
                             size="small"
                             label={CATEGORY_LABELS[log.category] || log.category}
-                            sx={{ height: 19, fontSize: '0.66rem', bgcolor: '#F1F5F9', color: '#475569' }}
+                            sx={{
+                              height: 19,
+                              fontSize: '0.66rem',
+                              bgcolor: (t) => (t.palette.mode === 'dark' ? 'rgba(148, 163, 184, 0.14)' : '#F1F5F9'),
+                              color: 'text.secondary',
+                            }}
                           />
                           {log.metadata?.source && (
                             <Chip

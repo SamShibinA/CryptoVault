@@ -40,6 +40,7 @@ import { triggerFileDownload } from '../services/fileService.js';
 import StatCard from '../components/dashboard/StatCard.jsx';
 import StorageCard from '../components/dashboard/StorageCard.jsx';
 import EmptyState from '../components/dashboard/EmptyState.jsx';
+import PrimaryActionButton from '../components/dashboard/PrimaryActionButton.jsx';
 import FileTypeBadge from '../components/dashboard/FileTypeBadge.jsx';
 import FileUploadDialog from '../components/dashboard/FileUploadDialog.jsx';
 import FileViewerDialog from '../components/dashboard/FileViewerDialog.jsx';
@@ -112,12 +113,15 @@ function DashboardPage() {
       {/* Compact Header Row */}
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
-        justifyContent="space-between"
-        alignItems={{ xs: 'flex-start', sm: 'center' }}
         spacing={1.5}
-        sx={{ mb: 2.5 }}
+        sx={{
+          width: '100%',
+          justifyContent: 'space-between',
+          alignItems: { xs: 'flex-start', sm: 'center' },
+          mb: 2.5,
+        }}
       >
-        <Box>
+        <Box sx={{ minWidth: 0 }}>
           <Typography variant="h4">
             Welcome back, {user?.fullName?.split(' ')[0] || 'User'}
           </Typography>
@@ -125,15 +129,12 @@ function DashboardPage() {
             {user?.email} • Overview of your files, sharing, and account activity.
           </Typography>
         </Box>
-        <Button
-          variant="contained"
-          color="primary"
-          size="small"
-          startIcon={<CloudUploadOutlinedIcon sx={{ fontSize: 16 }} />}
+        <PrimaryActionButton
+          startIcon={<CloudUploadOutlinedIcon />}
           onClick={() => setUploadDialogOpen(true)}
         >
           Quick Upload
-        </Button>
+        </PrimaryActionButton>
       </Stack>
 
       {error && (
@@ -201,7 +202,7 @@ function DashboardPage() {
                 direction="row"
                 justifyContent="space-between"
                 alignItems="center"
-                sx={{ px: 2.5, py: 1.75, borderBottom: '1px solid #E5E7EB' }}
+                sx={{ px: 2.5, py: 1.75, borderBottom: '1px solid', borderColor: 'divider' }}
               >
                 <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
                   Recent Files
@@ -325,7 +326,7 @@ function DashboardPage() {
                 direction="row"
                 justifyContent="space-between"
                 alignItems="center"
-                sx={{ px: 2.5, py: 1.75, borderBottom: '1px solid #E5E7EB' }}
+                sx={{ px: 2.5, py: 1.75, borderBottom: '1px solid', borderColor: 'divider' }}
               >
                 <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
                   Recent Activity
@@ -456,8 +457,9 @@ function DashboardPage() {
                         px: 1.75,
                         py: 1,
                         borderRadius: 1.75,
-                        bgcolor: '#F8FAFC',
-                        border: '1px solid #E5E7EB',
+                        bgcolor: (t) => (t.palette.mode === 'dark' ? '#0F172A' : '#F8FAFC'),
+                        border: '1px solid',
+                        borderColor: 'divider',
                       }}
                     >
                       <Box

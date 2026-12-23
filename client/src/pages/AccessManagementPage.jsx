@@ -37,6 +37,7 @@ import {
 } from '@mui/material';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import PersonAddOutlinedIcon from '@mui/icons-material/PersonAddOutlined';
+import ShareOutlinedIcon from '@mui/icons-material/ShareOutlined';
 import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined';
 import FolderSharedOutlinedIcon from '@mui/icons-material/FolderSharedOutlined';
 import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined';
@@ -51,6 +52,7 @@ import dashboardService from '../services/dashboardService.js';
 import accessService from '../services/accessService.js';
 import StatCard from '../components/dashboard/StatCard.jsx';
 import EmptyState from '../components/dashboard/EmptyState.jsx';
+import PrimaryActionButton from '../components/dashboard/PrimaryActionButton.jsx';
 import FileTypeBadge from '../components/dashboard/FileTypeBadge.jsx';
 import useAuth from '../hooks/useAuth.js';
 import { formatDateTime } from '../utils/formatters.js';
@@ -294,27 +296,27 @@ function AccessManagementPage() {
       {/* Page Header */}
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
-        justifyContent="space-between"
-        alignItems={{ xs: 'flex-start', sm: 'center' }}
         spacing={1.5}
-        sx={{ mb: 2.5 }}
+        sx={{
+          width: '100%',
+          justifyContent: 'space-between',
+          alignItems: { xs: 'flex-start', sm: 'center' },
+          mb: 2.5,
+        }}
       >
-        <Box>
+        <Box sx={{ minWidth: 0 }}>
           <Typography variant="h4">Access Management</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
             Manage file sharing and control who can access your files.
           </Typography>
         </Box>
-        <Button
-          variant="contained"
-          color="primary"
-          size="small"
-          startIcon={<PersonAddOutlinedIcon sx={{ fontSize: 16 }} />}
+        <PrimaryActionButton
+          startIcon={<ShareOutlinedIcon />}
           disabled={ownedFiles.length === 0}
           onClick={() => openShareDialog()}
         >
           Share File
-        </Button>
+        </PrimaryActionButton>
       </Stack>
 
       {error && (
@@ -466,7 +468,10 @@ function AccessManagementPage() {
                         <Chip
                           size="small"
                           label={(entry.file?.fileExtension || 'file').toUpperCase()}
-                          sx={{ bgcolor: '#F1F5F9', color: '#475569' }}
+                          sx={{
+                            bgcolor: (t) => (t.palette.mode === 'dark' ? 'rgba(148, 163, 184, 0.14)' : '#F1F5F9'),
+                            color: 'text.secondary',
+                          }}
                         />
                       </TableCell>
                       <TableCell>
@@ -529,7 +534,7 @@ function AccessManagementPage() {
 
       {/* Share File Dialog */}
       <Dialog open={shareOpen} onClose={sharing ? undefined : () => setShareOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #E5E7EB' }}>
+        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid', borderColor: 'divider' }}>
           Share File
           <IconButton size="small" onClick={() => setShareOpen(false)} disabled={sharing} aria-label="close">
             <CloseIcon fontSize="small" />
@@ -579,7 +584,7 @@ function AccessManagementPage() {
                 }}
               />
 
-              <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, bgcolor: '#F8FAFC' }}>
+              <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, bgcolor: (t) => (t.palette.mode === 'dark' ? '#0F172A' : '#F8FAFC') }}>
                 <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mb: 0.75 }}>
                   Permissions
                 </Typography>
@@ -616,7 +621,7 @@ function AccessManagementPage() {
             </Stack>
           </DialogContent>
 
-          <DialogActions sx={{ borderTop: '1px solid #E5E7EB' }}>
+          <DialogActions sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
             <Button size="small" onClick={() => setShareOpen(false)} disabled={sharing}>
               Cancel
             </Button>
@@ -635,7 +640,7 @@ function AccessManagementPage() {
 
       {/* Manage Access Dialog */}
       <Dialog open={manageOpen} onClose={() => setManageOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #E5E7EB' }}>
+        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid', borderColor: 'divider' }}>
           <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0 }}>
             {manageFileMeta && (
               <FileTypeBadge
@@ -674,7 +679,7 @@ function AccessManagementPage() {
           ) : (
             <Stack spacing={2}>
               {/* Distinct Owner Row */}
-              <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, bgcolor: '#F8FAFC' }}>
+              <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, bgcolor: (t) => (t.palette.mode === 'dark' ? '#0F172A' : '#F8FAFC') }}>
                 <Stack direction="row" justifyContent="space-between" alignItems="center">
                   <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0 }}>
                     <Avatar
@@ -719,7 +724,7 @@ function AccessManagementPage() {
                   This file is not currently shared with anyone.
                 </Typography>
               ) : (
-                <Stack divider={<Divider />} sx={{ border: '1px solid #E5E7EB', borderRadius: 2 }}>
+                <Stack divider={<Divider />} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
                   {managePolicies.map((policy) => {
                     const isBusy = updatingPolicyId === policy._id;
                     return (
@@ -774,8 +779,9 @@ function AccessManagementPage() {
                                   px: 1.25,
                                   py: 0.6,
                                   borderRadius: 1.5,
-                                  bgcolor: '#F8FAFC',
-                                  border: '1px solid #E5E7EB',
+                                  bgcolor: (t) => (t.palette.mode === 'dark' ? '#0F172A' : '#F8FAFC'),
+                                  border: '1px solid',
+                                  borderColor: 'divider',
                                 }}
                               >
                                 <Box>
@@ -806,7 +812,7 @@ function AccessManagementPage() {
           )}
         </DialogContent>
 
-        <DialogActions sx={{ borderTop: '1px solid #E5E7EB' }}>
+        <DialogActions sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
           <Button size="small" variant="contained" onClick={() => setManageOpen(false)}>
             Done
           </Button>
