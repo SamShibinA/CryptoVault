@@ -62,6 +62,11 @@ function DashboardPage() {
   const isDocxFile = (file) =>
     (file?.fileExtension || file?.originalName?.split('.').pop() || '').toLowerCase() === 'docx';
 
+  const isExcelFile = (file) => {
+    const ext = (file?.fileExtension || file?.originalName?.split('.').pop() || '').toLowerCase();
+    return ext === 'xlsx' || ext === 'xls';
+  };
+
   const handleDownload = async (file) => {
     setDownloadingId(file._id);
     setError('');
@@ -264,8 +269,8 @@ function DashboardPage() {
                                 <VisibilityOutlinedIcon sx={{ fontSize: 17 }} />
                               </IconButton>
                             </Tooltip>
-                            {isDocxFile(file) && (
-                              <Tooltip title="Edit Document">
+                            {(isDocxFile(file) || isExcelFile(file)) && (
+                              <Tooltip title={isExcelFile(file) ? 'Edit Spreadsheet' : 'Edit Document'}>
                                 <IconButton
                                   size="small"
                                   color="primary"
@@ -510,6 +515,7 @@ function DashboardPage() {
         onClose={() => setViewerFile(null)}
         onEdited={() => loadSummary()}
         onEditDocx={(file) => setEditFileTarget(file)}
+        onEditExcel={(file) => setEditFileTarget(file)}
       />
 
       <FileEditDialog

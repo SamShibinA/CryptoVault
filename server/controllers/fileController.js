@@ -25,6 +25,7 @@ const ALLOWED_DOWNLOAD_SOURCES = new Set([
   'DOCX_VIEWER',
   'DOCX_EDITOR',
   'EXCEL_VIEWER',
+  'EXCEL_EDITOR',
   'FILE_LIST',
 ]);
 
@@ -86,6 +87,30 @@ const isZipContainerBuffer = (buffer) => {
       (buffer[2] === 0x05 && buffer[3] === 0x06) ||
       (buffer[2] === 0x07 && buffer[3] === 0x08))
   );
+};
+
+const isCfbOrBiffBuffer = (buffer) => {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 4) return false;
+  const isCfb =
+    buffer.length >= 8 &&
+    buffer[0] === 0xd0 &&
+    buffer[1] === 0xcf &&
+    buffer[2] === 0x11 &&
+    buffer[3] === 0xe0 &&
+    buffer[4] === 0xa1 &&
+    buffer[5] === 0xb1 &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0xe1;
+  const isLegacyBiff =
+    buffer[0] === 0x09 &&
+    (buffer[1] === 0x00 || buffer[1] === 0x02 || buffer[1] === 0x04 || buffer[1] === 0x08);
+  return isCfb || isLegacyBiff;
+};
+
+const isValidExcelBuffer = (buffer, ext) => {
+  if (ext === 'xlsx') return isZipContainerBuffer(buffer);
+  if (ext === 'xls') return isCfbOrBiffBuffer(buffer);
+  return true;
 };
 
 /**
@@ -207,11 +232,17 @@ export const uploadEncryptedFile = async (req, res, next) => {
         ? rawUploadSource
         : null;
 
-    // Ensure uploaded .docx files are real OOXML ZIP containers (never HTML/text renamed as .docx)
+    // Ensure uploaded .docx / .xlsx / .xls files match real binary container signatures
     if (fileExtension === 'docx' && !isZipContainerBuffer(req.file.buffer)) {
       return res.status(400).json({
         status: 'error',
         message: 'Invalid Word document data. Please upload a valid .DOCX file.',
+      });
+    }
+    if ((fileExtension === 'xlsx' || fileExtension === 'xls') && !isValidExcelBuffer(req.file.buffer, fileExtension)) {
+      return res.status(400).json({
+        status: 'error',
+        message: `Invalid Excel workbook data. Please upload a valid .${fileExtension.toUpperCase()} file.`,
       });
     }
 
@@ -460,25 +491,35 @@ export const viewFile = async (req, res, next) => {
       fileId: req.params.id,
       user: req.user,
       requiredAction: isEditOpen ? 'write' : 'read',
-      source: isEditOpen ? 'DOCX_EDITOR' : null,
+      source: isEditOpen ? 'ONLINE_EDITOR' : null,
       req,
     });
     decryptedBuffer = result.decryptedBuffer;
 
+    const ext = (result.file.fileExtension || path.extname(result.file.originalName || '').replace('.', '')).toLowerCase();
+    const isExcelFile = ext === 'xlsx' || ext === 'xls';
+    const editSource = isExcelFile ? 'EXCEL_EDITOR' : ext === 'docx' ? 'DOCX_EDITOR' : 'ONLINE_EDITOR';
+
     await recordAuditLog({
       userId: req.user._id,
       actorEmail: req.user.email,
-      action: isEditOpen ? 'Document opened for editing' : 'File view',
+      action: isEditOpen
+        ? isExcelFile
+          ? 'Spreadsheet opened for editing'
+          : 'Document opened for editing'
+        : 'File view',
       category: 'file',
       status: 'success',
       fileId: result.file._id,
       fileOwnerId: result.file.owner,
       fileName: result.file.originalName,
       description: isEditOpen
-        ? `${result.file.originalName} (v${result.file.version || 1}) opened in the online document editor.`
+        ? `${result.file.originalName} (v${result.file.version || 1}) opened in the online ${
+            isExcelFile ? 'spreadsheet' : 'document'
+          } editor.`
         : `${result.file.originalName} decrypted and verified for authorized preview.`,
       metadata: isEditOpen
-        ? { version: result.file.version || 1, source: 'DOCX_EDITOR' }
+        ? { version: result.file.version || 1, source: editSource }
         : { version: result.file.version || 1 },
       req,
     });
@@ -529,6 +570,8 @@ export const downloadFile = async (req, res, next) => {
           ? 'Word editor'
           : source === 'EXCEL_VIEWER'
           ? 'Excel viewer'
+          : source === 'EXCEL_EDITOR'
+          ? 'Excel editor'
           : 'file list'
       }).`,
       metadata: { source, version: result.file.version || 1 },
@@ -696,9 +739,10 @@ export const editFile = async (req, res, next) => {
 export const replaceFile = async (req, res, next) => {
   let newUploadedPublicId = null;
   let auditFileMeta = null;
+  const rawSaveSource = typeof req.body?.source === 'string' ? req.body.source.trim().toUpperCase() : '';
   const saveSource =
-    typeof req.body?.source === 'string' && req.body.source.trim().toUpperCase() === 'DOCX_EDITOR'
-      ? 'DOCX_EDITOR'
+    rawSaveSource === 'DOCX_EDITOR' || rawSaveSource === 'EXCEL_EDITOR'
+      ? rawSaveSource
       : 'FILE_REPLACE';
 
   try {
@@ -733,7 +777,13 @@ export const replaceFile = async (req, res, next) => {
         fileId: file._id,
         fileOwnerId: file.owner,
         fileName: file.originalName,
-        description: `Blocked unauthorized ${saveSource === 'DOCX_EDITOR' ? 'document save' : 'replace'} attempt on ${file.originalName}.`,
+        description: `Blocked unauthorized ${
+          saveSource === 'DOCX_EDITOR'
+            ? 'document save'
+            : saveSource === 'EXCEL_EDITOR'
+            ? 'spreadsheet save'
+            : 'replace'
+        } attempt on ${file.originalName}.`,
         metadata: { attemptedAction: 'write', source: saveSource },
         req,
       });
@@ -753,7 +803,7 @@ export const replaceFile = async (req, res, next) => {
       });
     }
 
-    // Ensure DOCX saves/replacements contain a real OOXML ZIP container (never raw HTML disguised as .docx)
+    // Ensure DOCX and Excel saves/replacements contain valid binary containers
     if (existingExt === 'docx' && !isZipContainerBuffer(req.file.buffer)) {
       await recordAuditLog({
         userId: req.user._id,
@@ -771,6 +821,26 @@ export const replaceFile = async (req, res, next) => {
       return res.status(400).json({
         status: 'error',
         message: 'Invalid Word document data. The file was not overwritten.',
+      });
+    }
+
+    if ((existingExt === 'xlsx' || existingExt === 'xls') && !isValidExcelBuffer(req.file.buffer, existingExt)) {
+      await recordAuditLog({
+        userId: req.user._id,
+        actorEmail: req.user.email,
+        action: 'File edit',
+        category: 'file',
+        status: 'failure',
+        fileId: file._id,
+        fileOwnerId: file.owner,
+        fileName: file.originalName,
+        description: `Rejected invalid .${existingExt.toUpperCase()} payload while saving ${file.originalName}.`,
+        metadata: { source: saveSource, reason: 'invalid_excel_signature' },
+        req,
+      });
+      return res.status(400).json({
+        status: 'error',
+        message: `Invalid Excel workbook data. Expected a valid .${existingExt.toUpperCase()} file.`,
       });
     }
 
@@ -874,7 +944,12 @@ export const replaceFile = async (req, res, next) => {
     await recordAuditLog({
       userId: req.user._id,
       actorEmail: req.user.email,
-      action: saveSource === 'DOCX_EDITOR' ? 'Document saved' : 'File edit',
+      action:
+        saveSource === 'DOCX_EDITOR'
+          ? 'Document saved'
+          : saveSource === 'EXCEL_EDITOR'
+          ? 'Spreadsheet saved'
+          : 'File edit',
       category: 'file',
       status: 'success',
       fileId: updatedFile._id,
@@ -883,12 +958,17 @@ export const replaceFile = async (req, res, next) => {
       description:
         saveSource === 'DOCX_EDITOR'
           ? `${updatedFile.originalName} edited online, saved as v${updatedFile.version}, and re-encrypted with a fresh security key.`
+          : saveSource === 'EXCEL_EDITOR'
+          ? `${updatedFile.originalName} edited online in the spreadsheet editor, saved as v${updatedFile.version}, and re-encrypted with a fresh security key.`
           : `${updatedFile.originalName} replaced with v${updatedFile.version} and re-encrypted with a fresh AES-256-GCM key and nonce.`,
       metadata: {
         version: updatedFile.version,
         algorithm,
         source: saveSource,
-        mode: saveSource === 'DOCX_EDITOR' ? 'online_editor' : 'replace',
+        mode:
+          saveSource === 'DOCX_EDITOR' || saveSource === 'EXCEL_EDITOR'
+            ? 'online_editor'
+            : 'replace',
       },
       req,
     });
@@ -912,7 +992,12 @@ export const replaceFile = async (req, res, next) => {
       await recordAuditLog({
         userId: req.user._id,
         actorEmail: req.user.email,
-        action: saveSource === 'DOCX_EDITOR' ? 'Document save failed' : 'File edit',
+        action:
+          saveSource === 'DOCX_EDITOR'
+            ? 'Document save failed'
+            : saveSource === 'EXCEL_EDITOR'
+            ? 'Spreadsheet save failed'
+            : 'File edit',
         category: 'file',
         status: 'failure',
         fileId: auditFileMeta.id,

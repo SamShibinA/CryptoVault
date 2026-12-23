@@ -26,6 +26,7 @@ import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
 import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined';
 import FileTypeBadge from './FileTypeBadge.jsx';
 import DocxRichEditor from './DocxRichEditor.jsx';
+import SpreadsheetEditor from './SpreadsheetEditor.jsx';
 import {
   fetchDecryptedFileBlob,
   updateFileContent,
@@ -33,9 +34,11 @@ import {
   MAX_FILE_SIZE_BYTES,
 } from '../../services/fileService.js';
 import { DOCX_MIME } from '../../utils/docxConverter.js';
+import { XLSX_MIME, XLS_MIME } from '../../utils/excelConverter.js';
 import { formatBytes } from '../../utils/formatters.js';
 
 const TEXT_EXTENSIONS = new Set(['txt', 'csv']);
+const EXCEL_EXTENSIONS = new Set(['xlsx', 'xls']);
 
 function getExt(name = '') {
   const parts = name.split('.');
@@ -45,11 +48,14 @@ function getExt(name = '') {
 function FileEditDialog({ open, file, onClose, onUpdated }) {
   const fileInputRef = useRef(null);
   const docxEditorRef = useRef(null);
+  const excelEditorRef = useRef(null);
 
   const fileExt = (file?.fileExtension || getExt(file?.originalName)).toLowerCase();
   const isDocx = fileExt === 'docx';
+  const isExcel = EXCEL_EXTENSIONS.has(fileExt);
   const isText = TEXT_EXTENSIONS.has(fileExt);
-  const supportsInlineEdit = isText || isDocx;
+  const isLargeEditor = isDocx || isExcel;
+  const supportsInlineEdit = isText || isDocx || isExcel;
 
   const [tab, setTab] = useState(supportsInlineEdit ? 'inline' : 'replace');
   const [displayVersion, setDisplayVersion] = useState(file?.version || 1);
@@ -63,6 +69,16 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
   // DOCX rich-text editor state
   const [docxReloadNonce, setDocxReloadNonce] = useState(0);
   const [docxState, setDocxState] = useState({
+    loading: false,
+    isDirty: false,
+    saveStatus: 'idle',
+    version: file?.version || 1,
+    error: '',
+  });
+
+  // Excel spreadsheet editor state
+  const [excelReloadNonce, setExcelReloadNonce] = useState(0);
+  const [excelState, setExcelState] = useState({
     loading: false,
     isDirty: false,
     saveStatus: 'idle',
@@ -88,10 +104,21 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
     setReplaceStage('idle');
     setUploadProgress(0);
     setDisplayVersion(file.version || 1);
-    setTab(isText || isDocx ? 'inline' : 'replace');
+    setTab(isText || isDocx || isExcel ? 'inline' : 'replace');
 
     if (isDocx) {
       setDocxState({
+        loading: true,
+        isDirty: false,
+        saveStatus: 'idle',
+        version: file.version || 1,
+        error: '',
+      });
+      return;
+    }
+
+    if (isExcel) {
+      setExcelState({
         loading: true,
         isDirty: false,
         saveStatus: 'idle',
@@ -127,7 +154,7 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
     return () => {
       active = false;
     };
-  }, [open, file?._id, isText, isDocx]);
+  }, [open, file?._id, isText, isDocx, isExcel]);
 
   const handleDocxStateChange = useCallback((next) => {
     setDocxState(next);
@@ -147,9 +174,32 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
     [displayVersion, onUpdated]
   );
 
+  const handleExcelStateChange = useCallback((next) => {
+    setExcelState(next);
+    if (next?.version) {
+      setDisplayVersion(next.version);
+    }
+  }, []);
+
+  const handleExcelSaved = useCallback(
+    (updatedFile) => {
+      const nextVersion = updatedFile?.version || displayVersion + 1;
+      setDisplayVersion(nextVersion);
+      setError('');
+      setSuccess(`Saved version v${nextVersion} with a fresh protected security key.`);
+      onUpdated?.(updatedFile);
+    },
+    [displayVersion, onUpdated]
+  );
+
   const isDocxSaving = isDocx && docxState.saveStatus === 'saving';
+  const isExcelSaving = isExcel && excelState.saveStatus === 'saving';
   const isBusy =
-    savingText || isDocxSaving || replaceStage === 'uploading' || replaceStage === 'encrypting';
+    savingText ||
+    isDocxSaving ||
+    isExcelSaving ||
+    replaceStage === 'uploading' ||
+    replaceStage === 'encrypting';
   const hasUnsavedChanges = isText && draftText !== originalText;
 
   const handleClose = () => {
@@ -163,6 +213,12 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
       setError('');
       setSuccess('');
       await docxEditorRef.current?.save();
+      return;
+    }
+    if (isExcel) {
+      setError('');
+      setSuccess('');
+      await excelEditorRef.current?.save();
       return;
     }
     setSavingText(true);
@@ -198,6 +254,23 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
 
     if (fileExt === 'docx' && selected.type && selected.type !== DOCX_MIME) {
       setError('Invalid file format. Please select a valid Microsoft Word (.DOCX) file.');
+      return;
+    }
+
+    if (fileExt === 'xlsx' && selected.type && selected.type !== XLSX_MIME) {
+      setError('Invalid file format. Please select a valid Excel (.XLSX) workbook.');
+      return;
+    }
+
+    if (
+      fileExt === 'xls' &&
+      selected.type &&
+      selected.type !== XLS_MIME &&
+      selected.type !== 'application/excel' &&
+      selected.type !== 'application/x-excel' &&
+      selected.type !== 'application/x-msexcel'
+    ) {
+      setError('Invalid file format. Please select a valid Excel (.XLS) workbook.');
       return;
     }
 
@@ -239,6 +312,9 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
       if (isDocx) {
         setDocxReloadNonce((n) => n + 1);
       }
+      if (isExcel) {
+        setExcelReloadNonce((n) => n + 1);
+      }
       onUpdated?.(res.file);
     } catch (err) {
       setReplaceStage('error');
@@ -246,11 +322,12 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
     }
   };
 
-  const docxStatusChip = isDocx ? (() => {
-    if (docxState.loading) {
+  const activeRichState = isDocx ? docxState : isExcel ? excelState : null;
+  const richStatusChip = activeRichState ? (() => {
+    if (activeRichState.loading) {
       return <Chip size="small" label="Loading..." variant="outlined" sx={{ height: 20, fontSize: '0.68rem' }} />;
     }
-    if (docxState.saveStatus === 'saving') {
+    if (activeRichState.saveStatus === 'saving') {
       return (
         <Chip
           size="small"
@@ -262,7 +339,12 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
         />
       );
     }
-    if (docxState.isDirty && docxState.saveStatus !== 'error' && docxState.saveStatus !== 'conflict' && docxState.saveStatus !== 'revoked') {
+    if (
+      activeRichState.isDirty &&
+      activeRichState.saveStatus !== 'error' &&
+      activeRichState.saveStatus !== 'conflict' &&
+      activeRichState.saveStatus !== 'revoked'
+    ) {
       return (
         <Chip
           size="small"
@@ -273,7 +355,7 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
         />
       );
     }
-    if (docxState.saveStatus === 'error') {
+    if (activeRichState.saveStatus === 'error') {
       return (
         <Chip
           size="small"
@@ -284,7 +366,7 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
         />
       );
     }
-    if (docxState.saveStatus === 'saved') {
+    if (activeRichState.saveStatus === 'saved') {
       return (
         <Chip
           size="small"
@@ -303,17 +385,17 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
     <Dialog
       open={open}
       onClose={handleClose}
-      maxWidth={isDocx ? false : 'sm'}
-      fullWidth={!isDocx}
+      maxWidth={isLargeEditor ? false : 'sm'}
+      fullWidth={!isLargeEditor}
       slotProps={
-        isDocx
+        isLargeEditor
           ? {
               paper: {
                 sx: {
-                  width: { xs: '98vw', md: '94vw' },
-                  maxWidth: { xs: '98vw', md: '1240px' },
-                  height: { xs: '94vh', md: '90vh' },
-                  maxHeight: { xs: '94vh', md: '940px' },
+                  width: { xs: '98vw', md: isExcel ? '96vw' : '94vw' },
+                  maxWidth: { xs: '98vw', md: isExcel ? '1520px' : '1240px' },
+                  height: { xs: '94vh', md: isExcel ? '92vh' : '90vh' },
+                  maxHeight: { xs: '94vh', md: isExcel ? '980px' : '940px' },
                   m: 0,
                   borderRadius: '12px',
                   display: 'flex',
@@ -348,7 +430,7 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
               variant="outlined"
               sx={{ height: 20, fontSize: '0.68rem' }}
             />
-            {docxStatusChip}
+            {richStatusChip}
           </Stack>
         </Box>
         <IconButton size="small" onClick={handleClose} disabled={isBusy} aria-label="close">
@@ -360,10 +442,10 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
         sx={{
           display: 'flex',
           flexDirection: 'column',
-          flex: isDocx ? 1 : undefined,
-          minHeight: isDocx ? 0 : undefined,
-          overflow: isDocx ? 'hidden' : 'auto',
-          pt: isDocx ? 1.5 : undefined,
+          flex: isLargeEditor ? 1 : undefined,
+          minHeight: isLargeEditor ? 0 : undefined,
+          overflow: isLargeEditor ? 'hidden' : 'auto',
+          pt: isLargeEditor ? 1.5 : undefined,
         }}
       >
         {error && (
@@ -393,12 +475,12 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
             }}
             sx={{ mb: 2, borderBottom: '1px solid #E5E7EB', flexShrink: 0 }}
           >
-            <Tab value="inline" label={isDocx ? 'Word Editor' : 'Text Editor'} />
+            <Tab value="inline" label={isDocx ? 'Word Editor' : isExcel ? 'Spreadsheet Editor' : 'Text Editor'} />
             <Tab value="replace" label="Upload & Replace" />
           </Tabs>
         )}
 
-        {/* Keep DocxRichEditor mounted across tab switches so switching tabs never reloads or loses edits */}
+        {/* Keep DocxRichEditor and SpreadsheetEditor mounted across tab switches so switching tabs never reloads or loses edits */}
         {isDocx && open && file?._id && (
           <DocxRichEditor
             ref={docxEditorRef}
@@ -407,6 +489,17 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
             visible={tab === 'inline'}
             onStateChange={handleDocxStateChange}
             onSaved={handleDocxSaved}
+          />
+        )}
+
+        {isExcel && open && file?._id && (
+          <SpreadsheetEditor
+            ref={excelEditorRef}
+            file={file}
+            reloadNonce={excelReloadNonce}
+            visible={tab === 'inline'}
+            onStateChange={handleExcelStateChange}
+            onSaved={handleExcelSaved}
           />
         )}
 
@@ -455,7 +548,7 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
         )}
 
         {tab === 'replace' && (
-          <Box sx={{ maxWidth: isDocx ? 620 : '100%', width: '100%', mx: isDocx ? 'auto' : 0, py: isDocx ? 1 : 0 }}>
+          <Box sx={{ maxWidth: isLargeEditor ? 620 : '100%', width: '100%', mx: isLargeEditor ? 'auto' : 0, py: isLargeEditor ? 1 : 0 }}>
             {!supportsInlineEdit && (
               <Alert severity="info" sx={{ mb: 2 }}>
                 Upload an updated <strong>.{(fileExt || 'file').toUpperCase()}</strong> file to replace the current
@@ -492,6 +585,10 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
                 accept={
                   isDocx
                     ? '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                    : fileExt === 'xlsx'
+                    ? '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                    : fileExt === 'xls'
+                    ? '.xls,application/vnd.ms-excel'
                     : fileExt
                     ? `.${fileExt}`
                     : undefined
@@ -585,12 +682,12 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
           Close
         </Button>
         {tab === 'inline' && supportsInlineEdit ? (
-          isDocx ? (
+          isDocx || isExcel ? (
             <Button
               size="small"
               variant="contained"
               startIcon={
-                isDocxSaving ? (
+                isDocxSaving || isExcelSaving ? (
                   <CircularProgress size={14} color="inherit" />
                 ) : (
                   <SaveOutlinedIcon sx={{ fontSize: 15 }} />
@@ -598,14 +695,15 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
               }
               onClick={handleSaveInline}
               disabled={
-                docxState.loading ||
+                activeRichState.loading ||
                 isDocxSaving ||
-                docxState.saveStatus === 'conflict' ||
-                docxState.saveStatus === 'revoked' ||
-                (!docxState.isDirty && docxState.saveStatus !== 'error')
+                isExcelSaving ||
+                activeRichState.saveStatus === 'conflict' ||
+                activeRichState.saveStatus === 'revoked' ||
+                (!activeRichState.isDirty && activeRichState.saveStatus !== 'error')
               }
             >
-              {isDocxSaving ? 'Saving...' : 'Save Changes'}
+              {isDocxSaving || isExcelSaving ? 'Saving...' : 'Save Changes'}
             </Button>
           ) : (
             <Button

@@ -130,6 +130,11 @@ function MyFilesPage() {
   const isDocxFile = (file) =>
     (file?.fileExtension || file?.originalName?.split('.').pop() || '').toLowerCase() === 'docx';
 
+  const isExcelFile = (file) => {
+    const ext = (file?.fileExtension || file?.originalName?.split('.').pop() || '').toLowerCase();
+    return ext === 'xlsx' || ext === 'xls';
+  };
+
   const canWriteFile = (file) =>
     !file?.permissions || Boolean(file.permissions.canWrite);
 
@@ -534,11 +539,21 @@ function MyFilesPage() {
                               )}
                             </IconButton>
                           </Tooltip>
-                          <Tooltip title={!canWriteFile(file) ? 'Edit permission not granted' : isDocxFile(file) ? 'Edit Document' : 'Edit / Update'}>
+                          <Tooltip
+                            title={
+                              !canWriteFile(file)
+                                ? 'Edit permission not granted'
+                                : isDocxFile(file)
+                                ? 'Edit Document'
+                                : isExcelFile(file)
+                                ? 'Edit Spreadsheet'
+                                : 'Edit / Update'
+                            }
+                          >
                             <span>
                               <IconButton
                                 size="small"
-                                color={isDocxFile(file) && canWriteFile(file) ? 'primary' : 'default'}
+                                color={(isDocxFile(file) || isExcelFile(file)) && canWriteFile(file) ? 'primary' : 'default'}
                                 disabled={!canWriteFile(file)}
                                 onClick={() => handleOpenEdit(file)}
                                 aria-label={`edit ${file.originalName}`}
@@ -752,7 +767,13 @@ function MyFilesPage() {
         >
           <ListItemIcon><EditOutlinedIcon fontSize="small" /></ListItemIcon>
           <ListItemText
-            primary={isDocxFile(menuFile) ? 'Edit Document' : 'Edit / Update'}
+            primary={
+              isDocxFile(menuFile)
+                ? 'Edit Document'
+                : isExcelFile(menuFile)
+                ? 'Edit Spreadsheet'
+                : 'Edit / Update'
+            }
             primaryTypographyProps={{ fontSize: '0.84rem' }}
           />
         </MenuItem>
@@ -810,6 +831,7 @@ function MyFilesPage() {
         onClose={() => setViewerFile(null)}
         onEdited={() => loadFiles()}
         onEditDocx={(file) => setEditFileTarget(file)}
+        onEditExcel={(file) => setEditFileTarget(file)}
       />
 
       <FileEditDialog

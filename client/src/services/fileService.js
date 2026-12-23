@@ -285,6 +285,61 @@ export async function triggerFileDownload(file, source = 'FILE_LIST') {
   }, 5000);
 }
 
+export function saveExcelWorkbook(fileId, workbookBlob, fileName, { expectedVersion, onProgress } = {}) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const formData = new FormData();
+    const safeName = fileName || 'workbook.xlsx';
+
+    formData.append('file', workbookBlob, safeName);
+    formData.append('source', 'EXCEL_EDITOR');
+    if (expectedVersion !== undefined && expectedVersion !== null) {
+      formData.append('expectedVersion', String(expectedVersion));
+    }
+
+    xhr.open('PUT', `${API_BASE_URL}/files/${fileId}/replace`);
+    xhr.withCredentials = true;
+
+    const token = getStoredToken();
+    if (token) {
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    }
+
+    xhr.upload.addEventListener('progress', (event) => {
+      if (event.lengthComputable) {
+        onProgress?.(Math.round((event.loaded / event.total) * 100));
+      }
+    });
+
+    xhr.addEventListener('load', () => {
+      let data = null;
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {
+        data = null;
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data);
+      } else {
+        const err = new Error(data?.message || `Save failed with status ${xhr.status}.`);
+        err.status = xhr.status;
+        err.code = data?.code || null;
+        err.currentVersion = data?.currentVersion || null;
+        reject(err);
+      }
+    });
+
+    xhr.addEventListener('error', () => {
+      const err = new Error('Network error while saving workbook. Your edits remain open.');
+      err.isNetworkError = true;
+      reject(err);
+    });
+
+    xhr.send(formData);
+  });
+}
+
 export function updateFileContent(fileId, content) {
   return apiRequest(`/files/${fileId}/edit`, {
     method: 'PUT',
@@ -362,6 +417,7 @@ export default {
   fetchDecryptedFileBlob,
   fetchFileForEditing,
   saveDocxDocument,
+  saveExcelWorkbook,
   triggerFileDownload,
   updateFileContent,
   replaceEncryptedFile,

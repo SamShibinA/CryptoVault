@@ -331,6 +331,8 @@ function ActivityLogsPage() {
                                   ? 'Word Editor (Upload)'
                                   : log.metadata.source === 'EXCEL_VIEWER'
                                   ? 'Excel Viewer'
+                                  : log.metadata.source === 'EXCEL_EDITOR'
+                                  ? 'Excel Editor'
                                   : 'File List'
                               }
                               variant="outlined"

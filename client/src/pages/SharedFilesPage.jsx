@@ -44,6 +44,11 @@ function SharedFilesPage() {
   const isDocxFile = (file) =>
     (file?.fileExtension || file?.originalName?.split('.').pop() || '').toLowerCase() === 'docx';
 
+  const isExcelFile = (file) => {
+    const ext = (file?.fileExtension || file?.originalName?.split('.').pop() || '').toLowerCase();
+    return ext === 'xlsx' || ext === 'xls';
+  };
+
   const handleOpenEdit = (file, permissions) => {
     if (!file || !permissions?.canWrite) return;
     setEditFileTarget({ ...file, permissions });
@@ -207,7 +212,17 @@ function SharedFilesPage() {
                               </IconButton>
                             </span>
                           </Tooltip>
-                          <Tooltip title={permissions.canWrite ? (isDocxFile(file) ? 'Edit Document' : 'Edit / Update') : 'Edit permission not granted'}>
+                          <Tooltip
+                            title={
+                              permissions.canWrite
+                                ? isDocxFile(file)
+                                  ? 'Edit Document'
+                                  : isExcelFile(file)
+                                  ? 'Edit Spreadsheet'
+                                  : 'Edit / Update'
+                                : 'Edit permission not granted'
+                            }
+                          >
                             <span>
                               <IconButton size="small" disabled={!permissions.canWrite} onClick={() => handleOpenEdit(file, permissions)}>
                                 <EditOutlinedIcon sx={{ fontSize: 17 }} />
@@ -231,6 +246,7 @@ function SharedFilesPage() {
         onClose={() => setViewerFile(null)}
         onEdited={() => loadShared()}
         onEditDocx={(file) => setEditFileTarget(file)}
+        onEditExcel={(file) => setEditFileTarget(file)}
       />
 
       <FileEditDialog

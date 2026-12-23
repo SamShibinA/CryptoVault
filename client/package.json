@@ -11,6 +11,7 @@
   "dependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
+    "@fortune-sheet/react": "^1.0.4",
     "@mui/icons-material": "^9.6.0",
     "@mui/material": "^9.6.0",
     "@react-oauth/google": "^0.13.5",
@@ -30,6 +31,7 @@
     "@tiptap/starter-kit": "^3.35.3",
     "docx": "^9.19.0",
     "docx-preview": "^0.4.1",
+    "exceljs": "^4.4.0",
     "jszip": "^3.10.2",
     "mammoth": "^1.13.1",
     "pdfjs-dist": "^6.5.438",
