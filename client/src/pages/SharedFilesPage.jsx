@@ -30,7 +30,6 @@ import EmptyState from '../components/dashboard/EmptyState.jsx';
 import FileTypeBadge from '../components/dashboard/FileTypeBadge.jsx';
 import FileViewerDialog from '../components/dashboard/FileViewerDialog.jsx';
 import FileEditDialog from '../components/dashboard/FileEditDialog.jsx';
-import DocxEditorDialog from '../components/dashboard/DocxEditorDialog.jsx';
 import { formatBytes, formatDateTime } from '../utils/formatters.js';
 
 function SharedFilesPage() {
@@ -40,7 +39,6 @@ function SharedFilesPage() {
   const [feedback, setFeedback] = useState('');
   const [viewerFile, setViewerFile] = useState(null);
   const [editFileTarget, setEditFileTarget] = useState(null);
-  const [docxEditorFile, setDocxEditorFile] = useState(null);
   const [downloadingId, setDownloadingId] = useState(null);
 
   const isDocxFile = (file) =>
@@ -48,12 +46,7 @@ function SharedFilesPage() {
 
   const handleOpenEdit = (file, permissions) => {
     if (!file || !permissions?.canWrite) return;
-    const enriched = { ...file, permissions };
-    if (isDocxFile(file)) {
-      setDocxEditorFile(enriched);
-    } else {
-      setEditFileTarget(enriched);
-    }
+    setEditFileTarget({ ...file, permissions });
   };
 
   const loadShared = useCallback(async () => {
@@ -237,19 +230,7 @@ function SharedFilesPage() {
         file={viewerFile}
         onClose={() => setViewerFile(null)}
         onEdited={() => loadShared()}
-        onEditDocx={(file) => setDocxEditorFile(file)}
-      />
-
-      <DocxEditorDialog
-        open={Boolean(docxEditorFile)}
-        file={docxEditorFile}
-        onClose={() => setDocxEditorFile(null)}
-        onSaved={(updated) => {
-          if (updated) {
-            setDocxEditorFile((prev) => ({ ...(prev || {}), ...updated }));
-          }
-          loadShared();
-        }}
+        onEditDocx={(file) => setEditFileTarget(file)}
       />
 
       <FileEditDialog
@@ -258,7 +239,9 @@ function SharedFilesPage() {
         onClose={() => setEditFileTarget(null)}
         onUpdated={(updated) => {
           setFeedback(`${updated?.originalName || 'File'} updated (v${updated?.version || 2}) successfully.`);
-          setEditFileTarget(updated);
+          if (updated) {
+            setEditFileTarget((prev) => ({ ...(prev || {}), ...updated }));
+          }
           loadShared();
         }}
       />

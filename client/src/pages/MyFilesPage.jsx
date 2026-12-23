@@ -60,7 +60,6 @@ import FileUploadDialog from '../components/dashboard/FileUploadDialog.jsx';
 import FileDetailsDialog from '../components/dashboard/FileDetailsDialog.jsx';
 import FileViewerDialog from '../components/dashboard/FileViewerDialog.jsx';
 import FileEditDialog from '../components/dashboard/FileEditDialog.jsx';
-import DocxEditorDialog from '../components/dashboard/DocxEditorDialog.jsx';
 import DeleteConfirmDialog from '../components/dashboard/DeleteConfirmDialog.jsx';
 import { formatBytes, formatDateTime } from '../utils/formatters.js';
 import { getProtectionLabel } from '../utils/displayText.js';
@@ -126,7 +125,6 @@ function MyFilesPage() {
 
   const [viewerFile, setViewerFile] = useState(null);
   const [editFileTarget, setEditFileTarget] = useState(null);
-  const [docxEditorFile, setDocxEditorFile] = useState(null);
   const [downloadingId, setDownloadingId] = useState(null);
 
   const isDocxFile = (file) =>
@@ -137,11 +135,7 @@ function MyFilesPage() {
 
   const handleOpenEdit = (file) => {
     if (!file || !canWriteFile(file)) return;
-    if (isDocxFile(file)) {
-      setDocxEditorFile(file);
-    } else {
-      setEditFileTarget(file);
-    }
+    setEditFileTarget(file);
   };
 
   const handleDownload = async (file) => {
@@ -815,19 +809,7 @@ function MyFilesPage() {
         file={viewerFile}
         onClose={() => setViewerFile(null)}
         onEdited={() => loadFiles()}
-        onEditDocx={(file) => setDocxEditorFile(file)}
-      />
-
-      <DocxEditorDialog
-        open={Boolean(docxEditorFile)}
-        file={docxEditorFile}
-        onClose={() => setDocxEditorFile(null)}
-        onSaved={(updated) => {
-          if (updated) {
-            setDocxEditorFile((prev) => ({ ...(prev || {}), ...updated }));
-          }
-          loadFiles();
-        }}
+        onEditDocx={(file) => setEditFileTarget(file)}
       />
 
       <FileEditDialog
@@ -836,7 +818,9 @@ function MyFilesPage() {
         onClose={() => setEditFileTarget(null)}
         onUpdated={(updated) => {
           setFeedback(`${updated?.originalName || 'File'} updated (v${updated?.version || 2}) successfully.`);
-          setEditFileTarget(updated);
+          if (updated) {
+            setEditFileTarget((prev) => ({ ...(prev || {}), ...updated }));
+          }
           loadFiles();
         }}
       />

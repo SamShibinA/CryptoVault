@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -23,13 +23,16 @@ import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
 import CloudUploadOutlinedIcon from '@mui/icons-material/CloudUploadOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
+import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined';
 import FileTypeBadge from './FileTypeBadge.jsx';
+import DocxRichEditor from './DocxRichEditor.jsx';
 import {
   fetchDecryptedFileBlob,
   updateFileContent,
   replaceEncryptedFile,
   MAX_FILE_SIZE_BYTES,
 } from '../../services/fileService.js';
+import { DOCX_MIME } from '../../utils/docxConverter.js';
 import { formatBytes } from '../../utils/formatters.js';
 
 const TEXT_EXTENSIONS = new Set(['txt', 'csv']);
@@ -41,17 +44,33 @@ function getExt(name = '') {
 
 function FileEditDialog({ open, file, onClose, onUpdated }) {
   const fileInputRef = useRef(null);
+  const docxEditorRef = useRef(null);
 
   const fileExt = (file?.fileExtension || getExt(file?.originalName)).toLowerCase();
-  const supportsInlineEdit = TEXT_EXTENSIONS.has(fileExt);
+  const isDocx = fileExt === 'docx';
+  const isText = TEXT_EXTENSIONS.has(fileExt);
+  const supportsInlineEdit = isText || isDocx;
 
   const [tab, setTab] = useState(supportsInlineEdit ? 'inline' : 'replace');
+  const [displayVersion, setDisplayVersion] = useState(file?.version || 1);
 
+  // TXT / CSV inline editor state (preserved unchanged)
   const [loadingText, setLoadingText] = useState(false);
   const [originalText, setOriginalText] = useState('');
   const [draftText, setDraftText] = useState('');
   const [savingText, setSavingText] = useState(false);
 
+  // DOCX rich-text editor state
+  const [docxReloadNonce, setDocxReloadNonce] = useState(0);
+  const [docxState, setDocxState] = useState({
+    loading: false,
+    isDirty: false,
+    saveStatus: 'idle',
+    version: file?.version || 1,
+    error: '',
+  });
+
+  // Upload & Replace state (shared by TXT, DOCX, and other formats)
   const [replacementFile, setReplacementFile] = useState(null);
   const [dragActive, setDragActive] = useState(false);
   const [replaceStage, setReplaceStage] = useState('idle');
@@ -68,9 +87,21 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
     setReplacementFile(null);
     setReplaceStage('idle');
     setUploadProgress(0);
-    setTab(TEXT_EXTENSIONS.has(fileExt) ? 'inline' : 'replace');
+    setDisplayVersion(file.version || 1);
+    setTab(isText || isDocx ? 'inline' : 'replace');
 
-    if (!TEXT_EXTENSIONS.has(fileExt)) {
+    if (isDocx) {
+      setDocxState({
+        loading: true,
+        isDirty: false,
+        saveStatus: 'idle',
+        version: file.version || 1,
+        error: '',
+      });
+      return;
+    }
+
+    if (!isText) {
       return;
     }
 
@@ -96,10 +127,30 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
     return () => {
       active = false;
     };
-  }, [open, file?._id, fileExt]);
+  }, [open, file?._id, isText, isDocx]);
 
-  const isBusy = savingText || replaceStage === 'uploading' || replaceStage === 'encrypting';
-  const hasUnsavedChanges = supportsInlineEdit && draftText !== originalText;
+  const handleDocxStateChange = useCallback((next) => {
+    setDocxState(next);
+    if (next?.version) {
+      setDisplayVersion(next.version);
+    }
+  }, []);
+
+  const handleDocxSaved = useCallback(
+    (updatedFile) => {
+      const nextVersion = updatedFile?.version || displayVersion + 1;
+      setDisplayVersion(nextVersion);
+      setError('');
+      setSuccess(`Saved version v${nextVersion} with a fresh protected security key.`);
+      onUpdated?.(updatedFile);
+    },
+    [displayVersion, onUpdated]
+  );
+
+  const isDocxSaving = isDocx && docxState.saveStatus === 'saving';
+  const isBusy =
+    savingText || isDocxSaving || replaceStage === 'uploading' || replaceStage === 'encrypting';
+  const hasUnsavedChanges = isText && draftText !== originalText;
 
   const handleClose = () => {
     if (isBusy) return;
@@ -108,13 +159,22 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
 
   const handleSaveInline = async () => {
     if (!file) return;
+    if (isDocx) {
+      setError('');
+      setSuccess('');
+      await docxEditorRef.current?.save();
+      return;
+    }
     setSavingText(true);
     setError('');
     setSuccess('');
     try {
       const res = await updateFileContent(file._id, draftText);
       setOriginalText(draftText);
-      setSuccess(`Saved version v${res.file?.version || (file.version || 1) + 1} with a fresh protected security key.`);
+      setDisplayVersion(res.file?.version || displayVersion + 1);
+      setSuccess(
+        `Saved version v${res.file?.version || displayVersion + 1} with a fresh protected security key.`
+      );
       onUpdated?.(res.file);
     } catch (err) {
       setError(err.message || 'Update failed. Your previous version remains unchanged.');
@@ -136,12 +196,25 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
       return;
     }
 
+    if (fileExt === 'docx' && selected.type && selected.type !== DOCX_MIME) {
+      setError('Invalid file format. Please select a valid Microsoft Word (.DOCX) file.');
+      return;
+    }
+
     if (selected.size > MAX_FILE_SIZE_BYTES) {
       setError(`Replacement file exceeds the ${formatBytes(MAX_FILE_SIZE_BYTES)} limit.`);
       return;
     }
 
     setReplacementFile(selected);
+  };
+
+  const handleCancelReplacement = () => {
+    if (isBusy) return;
+    setReplacementFile(null);
+    setReplaceStage('idle');
+    setUploadProgress(0);
+    setError('');
   };
 
   const handleReplaceSubmit = async () => {
@@ -153,11 +226,19 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
 
     try {
       const res = await replaceEncryptedFile(file._id, replacementFile, {
+        expectedVersion: displayVersion,
         onUploadProgress: (pct) => setUploadProgress(pct),
         onEncrypting: () => setReplaceStage('encrypting'),
       });
+      const nextVersion = res.file?.version || displayVersion + 1;
+      setDisplayVersion(nextVersion);
       setReplaceStage('success');
-      setSuccess(`Updated to version v${res.file?.version || (file.version || 1) + 1} securely.`);
+      setReplacementFile(null);
+      setSuccess(`Updated to version v${nextVersion} securely.`);
+      // Refresh Tab 1 editor content strictly after an actual successful replacement
+      if (isDocx) {
+        setDocxReloadNonce((n) => n + 1);
+      }
       onUpdated?.(res.file);
     } catch (err) {
       setReplaceStage('error');
@@ -165,15 +246,101 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
     }
   };
 
+  const docxStatusChip = isDocx ? (() => {
+    if (docxState.loading) {
+      return <Chip size="small" label="Loading..." variant="outlined" sx={{ height: 20, fontSize: '0.68rem' }} />;
+    }
+    if (docxState.saveStatus === 'saving') {
+      return (
+        <Chip
+          size="small"
+          icon={<CircularProgress size={10} />}
+          label="Saving..."
+          color="primary"
+          variant="outlined"
+          sx={{ height: 20, fontSize: '0.68rem' }}
+        />
+      );
+    }
+    if (docxState.isDirty && docxState.saveStatus !== 'error' && docxState.saveStatus !== 'conflict' && docxState.saveStatus !== 'revoked') {
+      return (
+        <Chip
+          size="small"
+          label="Unsaved changes"
+          color="warning"
+          variant="outlined"
+          sx={{ height: 20, fontSize: '0.68rem' }}
+        />
+      );
+    }
+    if (docxState.saveStatus === 'error') {
+      return (
+        <Chip
+          size="small"
+          icon={<ErrorOutlineOutlinedIcon sx={{ fontSize: '12px !important' }} />}
+          label="Save failed"
+          color="error"
+          sx={{ height: 20, fontSize: '0.68rem' }}
+        />
+      );
+    }
+    if (docxState.saveStatus === 'saved') {
+      return (
+        <Chip
+          size="small"
+          icon={<CheckCircleOutlinedIcon sx={{ fontSize: '12px !important' }} />}
+          label="Saved"
+          color="success"
+          variant="outlined"
+          sx={{ height: 20, fontSize: '0.68rem' }}
+        />
+      );
+    }
+    return null;
+  })() : null;
+
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, borderBottom: '1px solid #E5E7EB' }}>
+    <Dialog
+      open={open}
+      onClose={handleClose}
+      maxWidth={isDocx ? false : 'sm'}
+      fullWidth={!isDocx}
+      slotProps={
+        isDocx
+          ? {
+              paper: {
+                sx: {
+                  width: { xs: '98vw', md: '94vw' },
+                  maxWidth: { xs: '98vw', md: '1240px' },
+                  height: { xs: '94vh', md: '90vh' },
+                  maxHeight: { xs: '94vh', md: '940px' },
+                  m: 0,
+                  borderRadius: '12px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  overflow: 'hidden',
+                },
+              },
+            }
+          : undefined
+      }
+    >
+      <DialogTitle
+        sx={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 2,
+          borderBottom: '1px solid #E5E7EB',
+          flexShrink: 0,
+        }}
+      >
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="subtitle1" sx={{ fontWeight: 600 }} noWrap>
             Update File: {file?.originalName}
           </Typography>
-          <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mt: 0.35 }}>
-            <Chip size="small" label={`Current: v${file?.version || 1}`} sx={{ height: 20, fontSize: '0.68rem' }} />
+          <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" sx={{ mt: 0.35 }}>
+            <Chip size="small" label={`Current: v${displayVersion}`} sx={{ height: 20, fontSize: '0.68rem' }} />
             <Chip
               size="small"
               icon={<LockOutlinedIcon sx={{ fontSize: '12px !important' }} />}
@@ -181,6 +348,7 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
               variant="outlined"
               sx={{ height: 20, fontSize: '0.68rem' }}
             />
+            {docxStatusChip}
           </Stack>
         </Box>
         <IconButton size="small" onClick={handleClose} disabled={isBusy} aria-label="close">
@@ -188,14 +356,28 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
         </IconButton>
       </DialogTitle>
 
-      <DialogContent>
+      <DialogContent
+        sx={{
+          display: 'flex',
+          flexDirection: 'column',
+          flex: isDocx ? 1 : undefined,
+          minHeight: isDocx ? 0 : undefined,
+          overflow: isDocx ? 'hidden' : 'auto',
+          pt: isDocx ? 1.5 : undefined,
+        }}
+      >
         {error && (
-          <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>
+          <Alert severity="error" sx={{ mb: 1.5, flexShrink: 0 }} onClose={() => setError('')}>
             {error}
           </Alert>
         )}
         {success && (
-          <Alert severity="success" icon={<CheckCircleOutlinedIcon fontSize="small" />} sx={{ mb: 2 }}>
+          <Alert
+            severity="success"
+            icon={<CheckCircleOutlinedIcon fontSize="small" />}
+            sx={{ mb: 1.5, flexShrink: 0 }}
+            onClose={() => setSuccess('')}
+          >
             {success}
           </Alert>
         )}
@@ -209,14 +391,26 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
                 setError('');
               }
             }}
-            sx={{ mb: 2, borderBottom: '1px solid #E5E7EB' }}
+            sx={{ mb: 2, borderBottom: '1px solid #E5E7EB', flexShrink: 0 }}
           >
-            <Tab value="inline" label="Text Editor" />
+            <Tab value="inline" label={isDocx ? 'Word Editor' : 'Text Editor'} />
             <Tab value="replace" label="Upload & Replace" />
           </Tabs>
         )}
 
-        {tab === 'inline' && supportsInlineEdit ? (
+        {/* Keep DocxRichEditor mounted across tab switches so switching tabs never reloads or loses edits */}
+        {isDocx && open && file?._id && (
+          <DocxRichEditor
+            ref={docxEditorRef}
+            file={file}
+            reloadNonce={docxReloadNonce}
+            visible={tab === 'inline'}
+            onStateChange={handleDocxStateChange}
+            onSaved={handleDocxSaved}
+          />
+        )}
+
+        {tab === 'inline' && isText && (
           loadingText ? (
             <Box sx={{ py: 5, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.25 }}>
               <CircularProgress size={26} />
@@ -258,8 +452,10 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
               </Stack>
             </Box>
           )
-        ) : (
-          <Box>
+        )}
+
+        {tab === 'replace' && (
+          <Box sx={{ maxWidth: isDocx ? 620 : '100%', width: '100%', mx: isDocx ? 'auto' : 0, py: isDocx ? 1 : 0 }}>
             {!supportsInlineEdit && (
               <Alert severity="info" sx={{ mb: 2 }}>
                 Upload an updated <strong>.{(fileExt || 'file').toUpperCase()}</strong> file to replace the current
@@ -293,7 +489,13 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
                 ref={fileInputRef}
                 type="file"
                 hidden
-                accept={fileExt ? `.${fileExt}` : undefined}
+                accept={
+                  isDocx
+                    ? '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                    : fileExt
+                    ? `.${fileExt}`
+                    : undefined
+                }
                 onChange={(e) => {
                   validateAndPickReplacement(e.target.files?.[0]);
                   e.target.value = '';
@@ -334,7 +536,12 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
                       </Typography>
                     </Box>
                   </Stack>
-                  <Chip label={`New: v${(file?.version || 1) + 1}`} size="small" color="primary" variant="outlined" />
+                  <Stack direction="row" spacing={0.75} alignItems="center" sx={{ flexShrink: 0 }}>
+                    <Chip label={`New: v${displayVersion + 1}`} size="small" color="primary" variant="outlined" />
+                    <Button size="small" color="inherit" disabled={isBusy} onClick={handleCancelReplacement}>
+                      Cancel
+                    </Button>
+                  </Stack>
                 </Stack>
               </Paper>
             )}
@@ -373,25 +580,61 @@ function FileEditDialog({ open, file, onClose, onUpdated }) {
         )}
       </DialogContent>
 
-      <DialogActions sx={{ borderTop: '1px solid #E5E7EB' }}>
+      <DialogActions sx={{ borderTop: '1px solid #E5E7EB', flexShrink: 0 }}>
         <Button size="small" onClick={handleClose} disabled={isBusy}>
           Close
         </Button>
         {tab === 'inline' && supportsInlineEdit ? (
-          <Button
-            size="small"
-            variant="contained"
-            startIcon={savingText ? <CircularProgress size={14} color="inherit" /> : <SaveOutlinedIcon sx={{ fontSize: 15 }} />}
-            onClick={handleSaveInline}
-            disabled={loadingText || savingText || !hasUnsavedChanges}
-          >
-            {savingText ? 'Saving...' : 'Save Changes'}
-          </Button>
+          isDocx ? (
+            <Button
+              size="small"
+              variant="contained"
+              startIcon={
+                isDocxSaving ? (
+                  <CircularProgress size={14} color="inherit" />
+                ) : (
+                  <SaveOutlinedIcon sx={{ fontSize: 15 }} />
+                )
+              }
+              onClick={handleSaveInline}
+              disabled={
+                docxState.loading ||
+                isDocxSaving ||
+                docxState.saveStatus === 'conflict' ||
+                docxState.saveStatus === 'revoked' ||
+                (!docxState.isDirty && docxState.saveStatus !== 'error')
+              }
+            >
+              {isDocxSaving ? 'Saving...' : 'Save Changes'}
+            </Button>
+          ) : (
+            <Button
+              size="small"
+              variant="contained"
+              startIcon={
+                savingText ? (
+                  <CircularProgress size={14} color="inherit" />
+                ) : (
+                  <SaveOutlinedIcon sx={{ fontSize: 15 }} />
+                )
+              }
+              onClick={handleSaveInline}
+              disabled={loadingText || savingText || !hasUnsavedChanges}
+            >
+              {savingText ? 'Saving...' : 'Save Changes'}
+            </Button>
+          )
         ) : (
           <Button
             size="small"
             variant="contained"
-            startIcon={isBusy ? <CircularProgress size={14} color="inherit" /> : <LockOutlinedIcon sx={{ fontSize: 15 }} />}
+            startIcon={
+              isBusy ? (
+                <CircularProgress size={14} color="inherit" />
+              ) : (
+                <LockOutlinedIcon sx={{ fontSize: 15 }} />
+              )
+            }
             onClick={handleReplaceSubmit}
             disabled={!replacementFile || isBusy || replaceStage === 'success'}
           >

@@ -43,7 +43,7 @@ import EmptyState from '../components/dashboard/EmptyState.jsx';
 import FileTypeBadge from '../components/dashboard/FileTypeBadge.jsx';
 import FileUploadDialog from '../components/dashboard/FileUploadDialog.jsx';
 import FileViewerDialog from '../components/dashboard/FileViewerDialog.jsx';
-import DocxEditorDialog from '../components/dashboard/DocxEditorDialog.jsx';
+import FileEditDialog from '../components/dashboard/FileEditDialog.jsx';
 import { formatBytes, formatRelativeTime } from '../utils/formatters.js';
 import { getProtectionLabel, sanitizeSecurityText } from '../utils/displayText.js';
 
@@ -56,7 +56,7 @@ function DashboardPage() {
   const [error, setError] = useState('');
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
   const [viewerFile, setViewerFile] = useState(null);
-  const [docxEditorFile, setDocxEditorFile] = useState(null);
+  const [editFileTarget, setEditFileTarget] = useState(null);
   const [downloadingId, setDownloadingId] = useState(null);
 
   const isDocxFile = (file) =>
@@ -269,7 +269,7 @@ function DashboardPage() {
                                 <IconButton
                                   size="small"
                                   color="primary"
-                                  onClick={() => setDocxEditorFile(file)}
+                                  onClick={() => setEditFileTarget(file)}
                                   aria-label={`edit ${file.originalName}`}
                                 >
                                   <EditOutlinedIcon sx={{ fontSize: 17 }} />
@@ -509,16 +509,16 @@ function DashboardPage() {
         file={viewerFile}
         onClose={() => setViewerFile(null)}
         onEdited={() => loadSummary()}
-        onEditDocx={(file) => setDocxEditorFile(file)}
+        onEditDocx={(file) => setEditFileTarget(file)}
       />
 
-      <DocxEditorDialog
-        open={Boolean(docxEditorFile)}
-        file={docxEditorFile}
-        onClose={() => setDocxEditorFile(null)}
-        onSaved={(updated) => {
+      <FileEditDialog
+        open={Boolean(editFileTarget)}
+        file={editFileTarget}
+        onClose={() => setEditFileTarget(null)}
+        onUpdated={(updated) => {
           if (updated) {
-            setDocxEditorFile((prev) => ({ ...(prev || {}), ...updated }));
+            setEditFileTarget((prev) => ({ ...(prev || {}), ...updated }));
           }
           loadSummary();
         }}

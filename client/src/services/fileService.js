@@ -30,11 +30,14 @@ function parseContentDispositionFilename(headerValue) {
   return plainMatch?.[1]?.trim() || '';
 }
 
-export function uploadEncryptedFile(file, { onUploadProgress, onEncrypting } = {}) {
+export function uploadEncryptedFile(file, { onUploadProgress, onEncrypting, source } = {}) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const formData = new FormData();
     formData.append('file', file);
+    if (source) {
+      formData.append('source', source);
+    }
 
     xhr.open('POST', `${API_BASE_URL}/files/upload`);
     xhr.withCredentials = true;
@@ -289,11 +292,14 @@ export function updateFileContent(fileId, content) {
   });
 }
 
-export function replaceEncryptedFile(fileId, file, { onUploadProgress, onEncrypting } = {}) {
+export function replaceEncryptedFile(fileId, file, { onUploadProgress, onEncrypting, expectedVersion } = {}) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const formData = new FormData();
     formData.append('file', file);
+    if (expectedVersion !== undefined && expectedVersion !== null) {
+      formData.append('expectedVersion', String(expectedVersion));
+    }
 
     xhr.open('PUT', `${API_BASE_URL}/files/${fileId}/replace`);
     xhr.withCredentials = true;

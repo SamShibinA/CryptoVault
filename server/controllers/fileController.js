@@ -201,6 +201,19 @@ export const uploadEncryptedFile = async (req, res, next) => {
     const fileExtension = path.extname(originalName).replace('.', '').toLowerCase();
     const mimeType = req.file.mimetype;
     const originalSize = req.file.size;
+    const rawUploadSource = typeof req.body?.source === 'string' ? req.body.source.trim().toUpperCase() : '';
+    const uploadSource =
+      rawUploadSource === 'DOCX_EDITOR_NEW' || rawUploadSource === 'DOCX_EDITOR_UPLOAD'
+        ? rawUploadSource
+        : null;
+
+    // Ensure uploaded .docx files are real OOXML ZIP containers (never HTML/text renamed as .docx)
+    if (fileExtension === 'docx' && !isZipContainerBuffer(req.file.buffer)) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Invalid Word document data. Please upload a valid .DOCX file.',
+      });
+    }
 
     const {
       encryptedBuffer,
@@ -247,14 +260,29 @@ export const uploadEncryptedFile = async (req, res, next) => {
     await recordAuditLog({
       userId: req.user._id,
       actorEmail: req.user.email,
-      action: 'File upload',
+      action:
+        uploadSource === 'DOCX_EDITOR_NEW'
+          ? 'Document created'
+          : uploadSource === 'DOCX_EDITOR_UPLOAD'
+          ? 'Document uploaded and saved'
+          : 'File upload',
       category: 'file',
       status: 'success',
       fileId: fileRecord._id,
       fileOwnerId: req.user._id,
       fileName: originalName,
-      description: `Encrypted payload for ${originalName} stored in Cloudinary.`,
-      metadata: { fileExtension, sizeBytes: originalSize, version: 1 },
+      description:
+        uploadSource === 'DOCX_EDITOR_NEW'
+          ? `${originalName} created in the online Word editor and encrypted in Cloudinary.`
+          : uploadSource === 'DOCX_EDITOR_UPLOAD'
+          ? `${originalName} edited before initial save and stored encrypted in Cloudinary.`
+          : `Encrypted payload for ${originalName} stored in Cloudinary.`,
+      metadata: {
+        fileExtension,
+        sizeBytes: originalSize,
+        version: 1,
+        ...(uploadSource ? { source: uploadSource } : {}),
+      },
       req,
     });
 
@@ -274,6 +302,10 @@ export const uploadEncryptedFile = async (req, res, next) => {
       deleteEncryptedAsset(uploadedPublicId).catch(() => {});
     }
     return next(error);
+  } finally {
+    if (req.file?.buffer) {
+      req.file.buffer.fill(0);
+    }
   }
 };
 
