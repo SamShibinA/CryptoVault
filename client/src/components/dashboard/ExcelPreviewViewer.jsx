@@ -2,35 +2,20 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Box,
   Stack,
-  IconButton,
   Typography,
   Button,
-  Tooltip,
   CircularProgress,
   Alert,
-  Chip,
-  TextField,
-  Divider,
   Tabs,
   Tab,
 } from '@mui/material';
-import CloseIcon from '@mui/icons-material/Close';
-import TableChartOutlinedIcon from '@mui/icons-material/TableChartOutlined';
-import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
-import NavigateNextIcon from '@mui/icons-material/NavigateNext';
-import ZoomOutIcon from '@mui/icons-material/ZoomOut';
-import ZoomInIcon from '@mui/icons-material/ZoomIn';
-import WidthNormalOutlinedIcon from '@mui/icons-material/WidthNormalOutlined';
-import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined';
-import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
-import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined';
 import * as XLSX from 'xlsx';
-
-const MIN_ZOOM = 25;
-const MAX_ZOOM = 400;
-const DEFAULT_ZOOM = 100;
-const ZOOM_STEPS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 350, 400];
+import {
+  VIEWER_DEFAULT_ZOOM,
+  VIEWER_MAX_ZOOM,
+  VIEWER_MIN_ZOOM,
+} from './ViewerToolbar.jsx';
 
 const INITIAL_ROW_LIMIT = 300;
 const ROW_LOAD_STEP = 300;
@@ -87,7 +72,6 @@ function parseSheetData(workbook, sheetName, rowLimit) {
   const displayRows = Math.min(totalRows, rowLimit);
   const displayCols = Math.min(totalCols, MAX_COL_LIMIT);
 
-  // Build merge lookup maps
   const mergeStartMap = new Map();
   const skipSet = new Set();
   if (Array.isArray(ws['!merges'])) {
@@ -177,30 +161,32 @@ function parseSheetData(workbook, sheetName, rowLimit) {
   };
 }
 
+/**
+ * Framed SheetJS workbook preview filling FileViewerDialog's shared content area.
+ * Keeps worksheet tabs pinned at the bottom while the grid scrolls independently.
+ */
 function ExcelPreviewViewer({
   fileName = 'Workbook.xlsx',
   excelBytes,
+  zoomPercent = VIEWER_DEFAULT_ZOOM,
+  zoomMode = 'custom',
+  fitRequest = null,
+  activeSheetIdx = 0,
+  onActiveSheetChange,
+  onSheetStateChange,
+  onZoomChange,
   canDownload = false,
   downloading = false,
   onDownload,
-  onClose,
 }) {
-  const scrollContainerRef = useRef(null);
+  const gridScrollRef = useRef(null);
   const tableRef = useRef(null);
 
   const [workbook, setWorkbook] = useState(null);
   const [sheetNames, setSheetNames] = useState([]);
-  const [activeSheetIdx, setActiveSheetIdx] = useState(0);
   const [rowLimit, setRowLimit] = useState(INITIAL_ROW_LIMIT);
-
   const [parsing, setParsing] = useState(true);
   const [parseError, setParseError] = useState('');
-
-  const [zoomPercent, setZoomPercent] = useState(DEFAULT_ZOOM);
-  const [fitMode, setFitMode] = useState(false);
-  const [editingZoom, setEditingZoom] = useState(false);
-  const [zoomInput, setZoomInput] = useState(String(DEFAULT_ZOOM));
-  const [zoomError, setZoomError] = useState('');
 
   // Parse workbook strictly from in-memory bytes
   useEffect(() => {
@@ -211,13 +197,10 @@ function ExcelPreviewViewer({
     setParseError('');
     setWorkbook(null);
     setSheetNames([]);
-    setActiveSheetIdx(0);
     setRowLimit(INITIAL_ROW_LIMIT);
-    setZoomPercent(DEFAULT_ZOOM);
-    setZoomInput(String(DEFAULT_ZOOM));
-    setFitMode(false);
+    onActiveSheetChange?.(0);
+    onSheetStateChange?.({ activeIndex: 0, count: 0, totalRows: 0, totalCols: 0, ready: false });
 
-    // Defer slightly so the loading spinner paints immediately for large workbooks
     const timer = setTimeout(() => {
       if (cancelled) return;
       try {
@@ -244,7 +227,6 @@ function ExcelPreviewViewer({
         if (!cancelled) {
           setWorkbook(wb);
           setSheetNames(wb.SheetNames);
-          setActiveSheetIdx(0);
           setParsing(false);
         }
       } catch (err) {
@@ -252,6 +234,13 @@ function ExcelPreviewViewer({
           console.error('Excel parse failed:', err);
           setParseError('Unable to read this spreadsheet. The file may be corrupted or unsupported.');
           setParsing(false);
+          onSheetStateChange?.({
+            activeIndex: 0,
+            count: 0,
+            totalRows: 0,
+            totalCols: 0,
+            ready: false,
+          });
         }
       }
     }, 10);
@@ -260,14 +249,31 @@ function ExcelPreviewViewer({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [excelBytes, fileName]);
+  }, [excelBytes, fileName, onActiveSheetChange, onSheetStateChange]);
 
-  const activeSheetName = sheetNames[activeSheetIdx] || '';
+  const safeSheetIdx = Math.min(Math.max(activeSheetIdx, 0), Math.max(sheetNames.length - 1, 0));
+  const activeSheetName = sheetNames[safeSheetIdx] || '';
+
+  useEffect(() => {
+    setRowLimit(INITIAL_ROW_LIMIT);
+  }, [safeSheetIdx]);
 
   const sheetData = useMemo(() => {
     if (!workbook || !activeSheetName) return null;
     return parseSheetData(workbook, activeSheetName, rowLimit);
   }, [workbook, activeSheetName, rowLimit]);
+
+  // Publish sheet metadata back to the shared toolbar
+  useEffect(() => {
+    if (parsing || parseError || !sheetNames.length) return;
+    onSheetStateChange?.({
+      activeIndex: safeSheetIdx,
+      count: sheetNames.length,
+      totalRows: sheetData?.totalRows || 0,
+      totalCols: sheetData?.totalCols || 0,
+      ready: true,
+    });
+  }, [parsing, parseError, sheetNames.length, safeSheetIdx, sheetData, onSheetStateChange]);
 
   const totalTableWidth = useMemo(() => {
     if (!sheetData?.colWidths?.length) return 0;
@@ -275,367 +281,64 @@ function ExcelPreviewViewer({
   }, [sheetData]);
 
   const computeFitWidthZoom = useCallback(() => {
-    const container = scrollContainerRef.current;
+    const container = gridScrollRef.current;
     const width = totalTableWidth || tableRef.current?.offsetWidth || 0;
-    if (!container || width <= 0) return DEFAULT_ZOOM;
+    if (!container || width <= 0) return VIEWER_DEFAULT_ZOOM;
 
-    const availW = Math.max(container.clientWidth - 24, 160);
-    return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round((availW / width) * 100)));
+    const availW = Math.max(container.clientWidth - 16, 160);
+    return Math.min(
+      VIEWER_MAX_ZOOM,
+      Math.max(VIEWER_MIN_ZOOM, Math.round((availW / width) * 100))
+    );
   }, [totalTableWidth]);
 
-  const handleFitWidth = useCallback(() => {
-    const pct = computeFitWidthZoom();
-    setFitMode(true);
-    setZoomPercent(pct);
-    setZoomInput(String(pct));
-    setZoomError('');
-  }, [computeFitWidthZoom]);
-
-  const handleResetZoom = useCallback(() => {
-    setFitMode(false);
-    setZoomPercent(DEFAULT_ZOOM);
-    setZoomInput(String(DEFAULT_ZOOM));
-    setZoomError('');
-    setEditingZoom(false);
-  }, []);
+  useEffect(() => {
+    if (fitRequest?.mode !== 'fit-width' || parsing || parseError) return;
+    onZoomChange?.(computeFitWidthZoom());
+  }, [fitRequest, parsing, parseError, computeFitWidthZoom, onZoomChange]);
 
   useEffect(() => {
-    if (!fitMode || parsing || parseError) return undefined;
-    const onResize = () => {
-      const pct = computeFitWidthZoom();
-      setZoomPercent(pct);
-      setZoomInput(String(pct));
+    if (zoomMode !== 'fit-width' || parsing || parseError) return undefined;
+    const container = gridScrollRef.current;
+    const applyFit = () => {
+      onZoomChange?.(computeFitWidthZoom());
     };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, [fitMode, parsing, parseError, computeFitWidthZoom]);
 
-  const handleZoomOut = () => {
-    setFitMode(false);
-    setZoomError('');
-    const prev = [...ZOOM_STEPS].reverse().find((step) => step < zoomPercent);
-    const next = prev ?? MIN_ZOOM;
-    setZoomPercent(next);
-    setZoomInput(String(next));
-  };
-
-  const handleZoomIn = () => {
-    setFitMode(false);
-    setZoomError('');
-    const next = ZOOM_STEPS.find((step) => step > zoomPercent) ?? MAX_ZOOM;
-    setZoomPercent(next);
-    setZoomInput(String(next));
-  };
-
-  const commitZoomInput = () => {
-    const cleaned = zoomInput.replace(/%/g, '').trim();
-    if (!cleaned || !/^\d+(\.\d+)?$/.test(cleaned)) {
-      setZoomError(`Enter a number between ${MIN_ZOOM} and ${MAX_ZOOM}`);
-      setZoomInput(String(zoomPercent));
-      setEditingZoom(false);
-      return;
+    if (container && typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(applyFit);
+      observer.observe(container);
+      return () => observer.disconnect();
     }
 
-    const parsed = Math.round(Number(cleaned));
-    if (!Number.isFinite(parsed) || parsed < MIN_ZOOM || parsed > MAX_ZOOM) {
-      setZoomError(`Zoom must be between ${MIN_ZOOM}% and ${MAX_ZOOM}%`);
-      setZoomInput(String(zoomPercent));
-      setEditingZoom(false);
-      return;
-    }
-
-    setZoomError('');
-    setFitMode(false);
-    setZoomPercent(parsed);
-    setZoomInput(String(parsed));
-    setEditingZoom(false);
-  };
-
-  const cancelZoomEdit = () => {
-    setZoomInput(String(zoomPercent));
-    setZoomError('');
-    setEditingZoom(false);
-  };
-
-  useEffect(() => {
-    if (!zoomError) return undefined;
-    const t = setTimeout(() => setZoomError(''), 2800);
-    return () => clearTimeout(t);
-  }, [zoomError]);
+    window.addEventListener('resize', applyFit);
+    return () => window.removeEventListener('resize', applyFit);
+  }, [zoomMode, parsing, parseError, computeFitWidthZoom, onZoomChange]);
 
   const scale = zoomPercent / 100;
 
   return (
     <Box
       sx={{
+        width: '100%',
+        height: '100%',
+        minWidth: 0,
+        minHeight: 0,
         display: 'flex',
         flexDirection: 'column',
-        flex: 1,
-        minHeight: 0,
-        height: '100%',
-        width: '100%',
-        bgcolor: '#F8FAFC',
+        bgcolor: '#FFFFFF',
+        border: '1px solid #CBD5E1',
+        borderRadius: 1.5,
+        boxShadow: '0 2px 10px rgba(16, 24, 40, 0.06)',
+        overflow: 'hidden',
+        boxSizing: 'border-box',
       }}
     >
-      {/* Compact Sticky Top Toolbar */}
-      <Stack
-        direction="row"
-        alignItems="center"
-        justifyContent="space-between"
-        flexWrap="wrap"
-        rowGap={0.75}
-        columnGap={1}
-        sx={{
-          px: { xs: 1, sm: 2 },
-          py: 0.75,
-          minHeight: 50,
-          bgcolor: '#FFFFFF',
-          borderBottom: '1px solid #E5E7EB',
-          flexShrink: 0,
-          zIndex: 2,
-        }}
-      >
-        {/* Left: Close + Excel Icon + Filename */}
-        <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0, flex: { xs: '1 1 55%', md: '1 1 28%' } }}>
-          <Tooltip title="Close viewer">
-            <IconButton
-              size="small"
-              onClick={onClose}
-              disabled={downloading}
-              aria-label="close spreadsheet viewer"
-              sx={{ border: '1px solid #E5E7EB', borderRadius: 1.5 }}
-            >
-              <CloseIcon sx={{ fontSize: 18 }} />
-            </IconButton>
-          </Tooltip>
-          <Box
-            sx={{
-              width: 28,
-              height: 28,
-              borderRadius: 1.25,
-              bgcolor: '#ECFDF5',
-              color: '#059669',
-              display: { xs: 'none', sm: 'flex' },
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <TableChartOutlinedIcon sx={{ fontSize: 17 }} />
-          </Box>
-          <Box sx={{ minWidth: 0 }}>
-            <Typography variant="subtitle2" sx={{ fontWeight: 600, lineHeight: 1.2, color: '#101828' }} noWrap>
-              {fileName}
-            </Typography>
-            <Stack direction="row" spacing={0.5} alignItems="center" sx={{ display: { xs: 'none', sm: 'flex' } }}>
-              <VerifiedUserOutlinedIcon sx={{ fontSize: 12, color: '#059669' }} />
-              <Typography variant="caption" sx={{ color: '#059669', fontSize: '0.67rem', fontWeight: 500 }}>
-                Integrity Verified
-              </Typography>
-            </Stack>
-          </Box>
-        </Stack>
-
-        {/* Center: Sheet navigation + Editable Zoom + Fit/Reset */}
-        <Stack
-          direction="row"
-          spacing={0.5}
-          alignItems="center"
-          justifyContent="center"
-          flexWrap="wrap"
-          sx={{ order: { xs: 3, md: 2 }, width: { xs: '100%', md: 'auto' } }}
-        >
-          {sheetNames.length > 1 && (
-            <>
-              <Stack direction="row" spacing={0.25} alignItems="center">
-                <Tooltip title="Previous sheet">
-                  <span>
-                    <IconButton
-                      size="small"
-                      disabled={activeSheetIdx <= 0}
-                      onClick={() => {
-                        setActiveSheetIdx((i) => Math.max(i - 1, 0));
-                        setRowLimit(INITIAL_ROW_LIMIT);
-                      }}
-                      aria-label="previous worksheet"
-                    >
-                      <NavigateBeforeIcon sx={{ fontSize: 18 }} />
-                    </IconButton>
-                  </span>
-                </Tooltip>
-                <Typography variant="caption" sx={{ fontWeight: 600, minWidth: 58, textAlign: 'center', color: '#1E293B' }}>
-                  {activeSheetIdx + 1} / {sheetNames.length}
-                </Typography>
-                <Tooltip title="Next sheet">
-                  <span>
-                    <IconButton
-                      size="small"
-                      disabled={activeSheetIdx >= sheetNames.length - 1}
-                      onClick={() => {
-                        setActiveSheetIdx((i) => Math.min(i + 1, sheetNames.length - 1));
-                        setRowLimit(INITIAL_ROW_LIMIT);
-                      }}
-                      aria-label="next worksheet"
-                    >
-                      <NavigateNextIcon sx={{ fontSize: 18 }} />
-                    </IconButton>
-                  </span>
-                </Tooltip>
-              </Stack>
-              <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.5 }} />
-            </>
-          )}
-
-          {/* Zoom Controls */}
-          <Tooltip title="Zoom out">
-            <span>
-              <IconButton
-                size="small"
-                disabled={zoomPercent <= MIN_ZOOM || parsing || Boolean(parseError)}
-                onClick={handleZoomOut}
-                aria-label="zoom out"
-              >
-                <ZoomOutIcon sx={{ fontSize: 17 }} />
-              </IconButton>
-            </span>
-          </Tooltip>
-
-          {editingZoom ? (
-            <TextField
-              size="small"
-              autoFocus
-              value={zoomInput}
-              onChange={(e) => setZoomInput(e.target.value)}
-              onBlur={commitZoomInput}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  commitZoomInput();
-                } else if (e.key === 'Escape') {
-                  e.preventDefault();
-                  cancelZoomEdit();
-                }
-              }}
-              onFocus={(e) => e.target.select()}
-              inputProps={{
-                'aria-label': 'zoom percentage input',
-                inputMode: 'numeric',
-                style: {
-                  textAlign: 'center',
-                  padding: '3px 4px',
-                  fontSize: '0.78rem',
-                  fontWeight: 600,
-                  width: 52,
-                },
-              }}
-            />
-          ) : (
-            <Tooltip title={zoomError || 'Click to enter zoom percentage (25%–400%)'} open={zoomError ? true : undefined}>
-              <span>
-                <Button
-                  size="small"
-                  variant="outlined"
-                  disabled={parsing || Boolean(parseError)}
-                  onClick={() => {
-                    setZoomInput(String(zoomPercent));
-                    setZoomError('');
-                    setEditingZoom(true);
-                  }}
-                  aria-label="edit zoom percentage"
-                  sx={{
-                    minWidth: 58,
-                    px: 1,
-                    py: 0.25,
-                    minHeight: 26,
-                    fontSize: '0.78rem',
-                    fontWeight: 600,
-                    borderColor: zoomError ? 'error.main' : '#D1D5DB',
-                    color: zoomError ? 'error.main' : '#101828',
-                  }}
-                >
-                  {zoomPercent}%
-                </Button>
-              </span>
-            </Tooltip>
-          )}
-
-          <Tooltip title="Zoom in">
-            <span>
-              <IconButton
-                size="small"
-                disabled={zoomPercent >= MAX_ZOOM || parsing || Boolean(parseError)}
-                onClick={handleZoomIn}
-                aria-label="zoom in"
-              >
-                <ZoomInIcon sx={{ fontSize: 17 }} />
-              </IconButton>
-            </span>
-          </Tooltip>
-
-          <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.5 }} />
-
-          <Tooltip title="Fit to width">
-            <span>
-              <IconButton
-                size="small"
-                disabled={parsing || Boolean(parseError)}
-                onClick={handleFitWidth}
-                color={fitMode ? 'primary' : 'default'}
-                aria-label="fit to width"
-              >
-                <WidthNormalOutlinedIcon sx={{ fontSize: 18 }} />
-              </IconButton>
-            </span>
-          </Tooltip>
-          <Tooltip title="Reset zoom (100%)">
-            <span>
-              <IconButton
-                size="small"
-                disabled={parsing || Boolean(parseError) || (zoomPercent === DEFAULT_ZOOM && !fitMode)}
-                onClick={handleResetZoom}
-                aria-label="reset zoom"
-              >
-                <RestartAltIcon sx={{ fontSize: 18 }} />
-              </IconButton>
-            </span>
-          </Tooltip>
-        </Stack>
-
-        {/* Right: Controlled Download Button */}
-        <Box sx={{ order: { xs: 2, md: 3 }, flex: { xs: '0 0 auto', md: '1 1 28%' }, display: 'flex', justifyContent: 'flex-end' }}>
-          {canDownload ? (
-            <Button
-              size="small"
-              variant="contained"
-              color="primary"
-              startIcon={
-                downloading ? (
-                  <CircularProgress size={13} color="inherit" />
-                ) : (
-                  <DownloadOutlinedIcon sx={{ fontSize: 15 }} />
-                )
-              }
-              disabled={downloading}
-              onClick={onDownload}
-            >
-              {downloading ? 'Downloading...' : 'Download'}
-            </Button>
-          ) : (
-            <Chip
-              size="small"
-              icon={<LockOutlinedIcon sx={{ fontSize: '12px !important' }} />}
-              label="View Only"
-              variant="outlined"
-            />
-          )}
-        </Box>
-      </Stack>
-
-      {/* Main Scrollable Spreadsheet Canvas */}
+      {/* Scrollable Spreadsheet Grid */}
       <Box
-        ref={scrollContainerRef}
+        ref={gridScrollRef}
         sx={{
           flex: 1,
+          minWidth: 0,
           minHeight: 0,
           overflow: 'auto',
           bgcolor: '#FFFFFF',
@@ -659,15 +362,31 @@ function ExcelPreviewViewer({
             </Typography>
           </Box>
         ) : parseError ? (
-          <Box sx={{ maxWidth: 460, mx: 'auto', my: 6, px: 2, textAlign: 'center' }}>
-            <Alert severity="error" sx={{ mb: 2, textAlign: 'left' }}>
+          <Box
+            sx={{
+              height: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              px: 2,
+              textAlign: 'center',
+            }}
+          >
+            <Alert severity="error" sx={{ mb: 2, maxWidth: 460, textAlign: 'left' }}>
               {parseError}
             </Alert>
             {canDownload && (
               <Button
                 variant="contained"
                 size="small"
-                startIcon={downloading ? <CircularProgress size={14} color="inherit" /> : <DownloadOutlinedIcon sx={{ fontSize: 16 }} />}
+                startIcon={
+                  downloading ? (
+                    <CircularProgress size={14} color="inherit" />
+                  ) : (
+                    <DownloadOutlinedIcon sx={{ fontSize: 16 }} />
+                  )
+                }
                 onClick={onDownload}
                 disabled={downloading}
               >
@@ -676,7 +395,15 @@ function ExcelPreviewViewer({
             )}
           </Box>
         ) : sheetData?.isEmpty ? (
-          <Box sx={{ py: 8, textAlign: 'center' }}>
+          <Box
+            sx={{
+              height: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              px: 2,
+            }}
+          >
             <Typography variant="body2" color="text.secondary">
               This worksheet (&ldquo;{activeSheetName}&rdquo;) is empty.
             </Typography>
@@ -766,7 +493,11 @@ function ExcelPreviewViewer({
                         key={cell.addr}
                         rowSpan={cell.rowSpan}
                         colSpan={cell.colSpan}
-                        title={cell.formula ? `${cell.displayValue}  (Formula: ${cell.formula})` : cell.displayValue}
+                        title={
+                          cell.formula
+                            ? `${cell.displayValue}  (Formula: ${cell.formula})`
+                            : cell.displayValue
+                        }
                         sx={{
                           border: '1px solid #E2E8F0',
                           px: 1,
@@ -800,7 +531,10 @@ function ExcelPreviewViewer({
               >
                 <Typography variant="caption" color="text.secondary">
                   Showing {sheetData.rows.length} of {sheetData.totalRows} row(s)
-                  {sheetData.truncatedCols ? ` and ${sheetData.colLetters.length} of ${sheetData.totalCols} column(s)` : ''}.
+                  {sheetData.truncatedCols
+                    ? ` and ${sheetData.colLetters.length} of ${sheetData.totalCols} column(s)`
+                    : ''}
+                  .
                 </Typography>
                 {sheetData.truncatedRows && (
                   <Button
@@ -808,7 +542,8 @@ function ExcelPreviewViewer({
                     variant="outlined"
                     onClick={() => setRowLimit((n) => n + ROW_LOAD_STEP)}
                   >
-                    Load {Math.min(ROW_LOAD_STEP, sheetData.totalRows - sheetData.rows.length)} More Rows
+                    Load {Math.min(ROW_LOAD_STEP, sheetData.totalRows - sheetData.rows.length)} More
+                    Rows
                   </Button>
                 )}
               </Stack>
@@ -817,10 +552,12 @@ function ExcelPreviewViewer({
         )}
       </Box>
 
-      {/* Bottom Worksheet Tabs Bar */}
+      {/* Pinned Bottom Worksheet Tabs Bar */}
       {sheetNames.length > 0 && !parseError && (
         <Box
           sx={{
+            height: 38,
+            minHeight: 38,
             borderTop: '1px solid #E5E7EB',
             bgcolor: '#F8FAFC',
             px: 1,
@@ -832,10 +569,9 @@ function ExcelPreviewViewer({
           }}
         >
           <Tabs
-            value={activeSheetIdx}
+            value={safeSheetIdx}
             onChange={(_e, nextIdx) => {
-              setActiveSheetIdx(nextIdx);
-              setRowLimit(INITIAL_ROW_LIMIT);
+              onActiveSheetChange?.(nextIdx);
             }}
             variant="scrollable"
             scrollButtons="auto"
