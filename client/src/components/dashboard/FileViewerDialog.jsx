@@ -106,7 +106,7 @@ const INITIAL_SHEET_META = { activeIndex: 0, count: 0, totalRows: 0, totalCols: 
  * Shared parent viewer container enforcing identical outer dimensions, header,
  * toolbar, and content area across PDF, Word, Excel, image, text, and fallback previews.
  */
-function FileViewerDialog({ open, file, onClose, onEdited }) {
+function FileViewerDialog({ open, file, onClose, onEdited, onEditDocx }) {
   const contentRef = useRef(null);
 
   // Retain the last valid file during the dialog exit transition so nothing flashes or unmounts abruptly
@@ -156,6 +156,14 @@ function FileViewerDialog({ open, file, onClose, onEdited }) {
   const isLegacyDoc = fileExt === 'doc';
 
   const canDownload = currentFile?.permissions ? Boolean(currentFile.permissions.canDownload) : true;
+  const canEditDocx =
+    isDocx &&
+    Boolean(onEditDocx) &&
+    (currentFile?.permissions
+      ? Boolean(currentFile.permissions.canWrite)
+      : !currentFile?.userPermission ||
+        currentFile.userPermission === 'owner' ||
+        currentFile.userPermission === 'write');
   const canEdit =
     isText &&
     (currentFile?.permissions
@@ -624,6 +632,33 @@ function FileViewerDialog({ open, file, onClose, onEdited }) {
 
         {/* Right: Edit (when supported) + Download + Close */}
         <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
+          {canEditDocx && !error && (
+            <Button
+              size="small"
+              variant="outlined"
+              color="primary"
+              startIcon={<EditOutlinedIcon sx={{ fontSize: 15 }} />}
+              disabled={loading || downloading}
+              onClick={() => {
+                const target = currentFile;
+                handleClose();
+                onEditDocx?.(target);
+              }}
+              aria-label="edit word document"
+              sx={{
+                minWidth: { xs: 32, sm: 'auto' },
+                px: { xs: 0.75, sm: 1.5 },
+                borderColor: 'primary.main',
+                color: 'primary.main',
+                '& .MuiButton-startIcon': { ml: 0, mr: { xs: 0, sm: 0.75 } },
+              }}
+            >
+              <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                Edit Document
+              </Box>
+            </Button>
+          )}
+
           {canEdit && !loading && !error && (
             isEditing ? (
               <>

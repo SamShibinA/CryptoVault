@@ -323,6 +323,8 @@ function ActivityLogsPage() {
                                   ? 'PDF Viewer'
                                   : log.metadata.source === 'DOCX_VIEWER'
                                   ? 'Document Viewer'
+                                  : log.metadata.source === 'DOCX_EDITOR'
+                                  ? 'Word Editor'
                                   : log.metadata.source === 'EXCEL_VIEWER'
                                   ? 'Excel Viewer'
                                   : 'File List'

@@ -30,6 +30,7 @@ import EmptyState from '../components/dashboard/EmptyState.jsx';
 import FileTypeBadge from '../components/dashboard/FileTypeBadge.jsx';
 import FileViewerDialog from '../components/dashboard/FileViewerDialog.jsx';
 import FileEditDialog from '../components/dashboard/FileEditDialog.jsx';
+import DocxEditorDialog from '../components/dashboard/DocxEditorDialog.jsx';
 import { formatBytes, formatDateTime } from '../utils/formatters.js';
 
 function SharedFilesPage() {
@@ -39,7 +40,21 @@ function SharedFilesPage() {
   const [feedback, setFeedback] = useState('');
   const [viewerFile, setViewerFile] = useState(null);
   const [editFileTarget, setEditFileTarget] = useState(null);
+  const [docxEditorFile, setDocxEditorFile] = useState(null);
   const [downloadingId, setDownloadingId] = useState(null);
+
+  const isDocxFile = (file) =>
+    (file?.fileExtension || file?.originalName?.split('.').pop() || '').toLowerCase() === 'docx';
+
+  const handleOpenEdit = (file, permissions) => {
+    if (!file || !permissions?.canWrite) return;
+    const enriched = { ...file, permissions };
+    if (isDocxFile(file)) {
+      setDocxEditorFile(enriched);
+    } else {
+      setEditFileTarget(enriched);
+    }
+  };
 
   const loadShared = useCallback(async () => {
     setLoading(true);
@@ -179,7 +194,7 @@ function SharedFilesPage() {
                         <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                           <Tooltip title={permissions.canRead ? 'View' : 'View permission not granted'}>
                             <span>
-                              <IconButton size="small" color="primary" disabled={!permissions.canRead} onClick={() => setViewerFile(file)}>
+                              <IconButton size="small" color="primary" disabled={!permissions.canRead} onClick={() => setViewerFile({ ...file, permissions })}>
                                 <VisibilityOutlinedIcon sx={{ fontSize: 17 }} />
                               </IconButton>
                             </span>
@@ -199,9 +214,9 @@ function SharedFilesPage() {
                               </IconButton>
                             </span>
                           </Tooltip>
-                          <Tooltip title={permissions.canWrite ? 'Edit / Update' : 'Edit permission not granted'}>
+                          <Tooltip title={permissions.canWrite ? (isDocxFile(file) ? 'Edit Document' : 'Edit / Update') : 'Edit permission not granted'}>
                             <span>
-                              <IconButton size="small" disabled={!permissions.canWrite} onClick={() => setEditFileTarget(file)}>
+                              <IconButton size="small" disabled={!permissions.canWrite} onClick={() => handleOpenEdit(file, permissions)}>
                                 <EditOutlinedIcon sx={{ fontSize: 17 }} />
                               </IconButton>
                             </span>
@@ -222,6 +237,19 @@ function SharedFilesPage() {
         file={viewerFile}
         onClose={() => setViewerFile(null)}
         onEdited={() => loadShared()}
+        onEditDocx={(file) => setDocxEditorFile(file)}
+      />
+
+      <DocxEditorDialog
+        open={Boolean(docxEditorFile)}
+        file={docxEditorFile}
+        onClose={() => setDocxEditorFile(null)}
+        onSaved={(updated) => {
+          if (updated) {
+            setDocxEditorFile((prev) => ({ ...(prev || {}), ...updated }));
+          }
+          loadShared();
+        }}
       />
 
       <FileEditDialog

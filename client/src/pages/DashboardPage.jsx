@@ -31,6 +31,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import { useNavigate } from 'react-router-dom';
 import useAuth from '../hooks/useAuth.js';
@@ -42,6 +43,7 @@ import EmptyState from '../components/dashboard/EmptyState.jsx';
 import FileTypeBadge from '../components/dashboard/FileTypeBadge.jsx';
 import FileUploadDialog from '../components/dashboard/FileUploadDialog.jsx';
 import FileViewerDialog from '../components/dashboard/FileViewerDialog.jsx';
+import DocxEditorDialog from '../components/dashboard/DocxEditorDialog.jsx';
 import { formatBytes, formatRelativeTime } from '../utils/formatters.js';
 import { getProtectionLabel, sanitizeSecurityText } from '../utils/displayText.js';
 
@@ -54,7 +56,11 @@ function DashboardPage() {
   const [error, setError] = useState('');
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
   const [viewerFile, setViewerFile] = useState(null);
+  const [docxEditorFile, setDocxEditorFile] = useState(null);
   const [downloadingId, setDownloadingId] = useState(null);
+
+  const isDocxFile = (file) =>
+    (file?.fileExtension || file?.originalName?.split('.').pop() || '').toLowerCase() === 'docx';
 
   const handleDownload = async (file) => {
     setDownloadingId(file._id);
@@ -258,6 +264,18 @@ function DashboardPage() {
                                 <VisibilityOutlinedIcon sx={{ fontSize: 17 }} />
                               </IconButton>
                             </Tooltip>
+                            {isDocxFile(file) && (
+                              <Tooltip title="Edit Document">
+                                <IconButton
+                                  size="small"
+                                  color="primary"
+                                  onClick={() => setDocxEditorFile(file)}
+                                  aria-label={`edit ${file.originalName}`}
+                                >
+                                  <EditOutlinedIcon sx={{ fontSize: 17 }} />
+                                </IconButton>
+                              </Tooltip>
+                            )}
                             <Tooltip title="Download">
                               <IconButton
                                 size="small"
@@ -491,6 +509,19 @@ function DashboardPage() {
         file={viewerFile}
         onClose={() => setViewerFile(null)}
         onEdited={() => loadSummary()}
+        onEditDocx={(file) => setDocxEditorFile(file)}
+      />
+
+      <DocxEditorDialog
+        open={Boolean(docxEditorFile)}
+        file={docxEditorFile}
+        onClose={() => setDocxEditorFile(null)}
+        onSaved={(updated) => {
+          if (updated) {
+            setDocxEditorFile((prev) => ({ ...(prev || {}), ...updated }));
+          }
+          loadSummary();
+        }}
       />
     </Box>
   );

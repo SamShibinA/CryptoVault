@@ -60,6 +60,7 @@ import FileUploadDialog from '../components/dashboard/FileUploadDialog.jsx';
 import FileDetailsDialog from '../components/dashboard/FileDetailsDialog.jsx';
 import FileViewerDialog from '../components/dashboard/FileViewerDialog.jsx';
 import FileEditDialog from '../components/dashboard/FileEditDialog.jsx';
+import DocxEditorDialog from '../components/dashboard/DocxEditorDialog.jsx';
 import DeleteConfirmDialog from '../components/dashboard/DeleteConfirmDialog.jsx';
 import { formatBytes, formatDateTime } from '../utils/formatters.js';
 import { getProtectionLabel } from '../utils/displayText.js';
@@ -125,7 +126,23 @@ function MyFilesPage() {
 
   const [viewerFile, setViewerFile] = useState(null);
   const [editFileTarget, setEditFileTarget] = useState(null);
+  const [docxEditorFile, setDocxEditorFile] = useState(null);
   const [downloadingId, setDownloadingId] = useState(null);
+
+  const isDocxFile = (file) =>
+    (file?.fileExtension || file?.originalName?.split('.').pop() || '').toLowerCase() === 'docx';
+
+  const canWriteFile = (file) =>
+    !file?.permissions || Boolean(file.permissions.canWrite);
+
+  const handleOpenEdit = (file) => {
+    if (!file || !canWriteFile(file)) return;
+    if (isDocxFile(file)) {
+      setDocxEditorFile(file);
+    } else {
+      setEditFileTarget(file);
+    }
+  };
 
   const handleDownload = async (file) => {
     setDownloadingId(file._id);
@@ -523,10 +540,18 @@ function MyFilesPage() {
                               )}
                             </IconButton>
                           </Tooltip>
-                          <Tooltip title="Edit / Update">
-                            <IconButton size="small" onClick={() => setEditFileTarget(file)}>
-                              <EditOutlinedIcon sx={{ fontSize: 17 }} />
-                            </IconButton>
+                          <Tooltip title={!canWriteFile(file) ? 'Edit permission not granted' : isDocxFile(file) ? 'Edit Document' : 'Edit / Update'}>
+                            <span>
+                              <IconButton
+                                size="small"
+                                color={isDocxFile(file) && canWriteFile(file) ? 'primary' : 'default'}
+                                disabled={!canWriteFile(file)}
+                                onClick={() => handleOpenEdit(file)}
+                                aria-label={`edit ${file.originalName}`}
+                              >
+                                <EditOutlinedIcon sx={{ fontSize: 17 }} />
+                              </IconButton>
+                            </span>
                           </Tooltip>
                           <Tooltip title="Details">
                             <IconButton size="small" onClick={() => handleOpenDetails(file)}>
@@ -629,10 +654,11 @@ function MyFilesPage() {
                         }}
                       />
 
-                      {/* Top-right three-dot actions menu */}
+                      {/* Top-right three-dot actions menu (always subtly visible so Edit is discoverable) */}
                       <IconButton
                         size="small"
                         className="cv-file-control"
+                        title="Actions (View, Edit, Download)"
                         aria-label={`actions for ${file.originalName}`}
                         onClick={(e) => handleOpenFileMenu(e, file)}
                         sx={{
@@ -640,7 +666,7 @@ function MyFilesPage() {
                           top: 4,
                           right: 4,
                           p: 0.5,
-                          opacity: isMenuOpen || isSelected ? 1 : 0,
+                          opacity: isMenuOpen || isSelected ? 1 : 0.72,
                           transition: 'opacity 0.14s ease',
                         }}
                       >
@@ -723,14 +749,18 @@ function MyFilesPage() {
           <ListItemText primary="Download" primaryTypographyProps={{ fontSize: '0.84rem' }} />
         </MenuItem>
         <MenuItem
+          disabled={!canWriteFile(menuFile)}
           onClick={() => {
             const target = menuFile;
             handleCloseFileMenu();
-            if (target) setEditFileTarget(target);
+            if (target) handleOpenEdit(target);
           }}
         >
           <ListItemIcon><EditOutlinedIcon fontSize="small" /></ListItemIcon>
-          <ListItemText primary="Edit / Update" primaryTypographyProps={{ fontSize: '0.84rem' }} />
+          <ListItemText
+            primary={isDocxFile(menuFile) ? 'Edit Document' : 'Edit / Update'}
+            primaryTypographyProps={{ fontSize: '0.84rem' }}
+          />
         </MenuItem>
         <MenuItem
           onClick={() => {
@@ -774,7 +804,7 @@ function MyFilesPage() {
         }}
         onEdit={(file) => {
           setDetailsOpen(false);
-          setEditFileTarget(file);
+          handleOpenEdit(file);
         }}
         onDownload={(file) => handleDownload(file)}
         onDelete={(file) => setDeleteTarget(file)}
@@ -785,6 +815,19 @@ function MyFilesPage() {
         file={viewerFile}
         onClose={() => setViewerFile(null)}
         onEdited={() => loadFiles()}
+        onEditDocx={(file) => setDocxEditorFile(file)}
+      />
+
+      <DocxEditorDialog
+        open={Boolean(docxEditorFile)}
+        file={docxEditorFile}
+        onClose={() => setDocxEditorFile(null)}
+        onSaved={(updated) => {
+          if (updated) {
+            setDocxEditorFile((prev) => ({ ...(prev || {}), ...updated }));
+          }
+          loadFiles();
+        }}
       />
 
       <FileEditDialog
